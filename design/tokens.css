@@ -1,0 +1,206 @@
+/* أرشيفه — رموز التصميم. الإصدار 1.0 — 25 ديسمبر 2026
+   المرجع: docs/DESIGN_SYSTEM.md. لا يُكتب لون أو مقاس في مكوّن خارج هذه الرموز.
+   القيم الأساسية للهاتف (360px)، والتوسّع في استعلامات min-width أدناه. */
+
+:root {
+  /* ── الخطوط ── تُستضاف مع التطبيق، لا تُحمَّل من الشبكة وقت التشغيل */
+  --font-heading: "Noto Kufi Arabic", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans Arabic", system-ui, sans-serif;
+
+  --text-display: 1.5rem;     /* 24 */
+  --text-title: 1.25rem;      /* 20 */
+  --text-heading: 1.0625rem;  /* 17 */
+  --text-body: 1rem;          /* 16: الحد الأدنى لحقول الإدخال على الهاتف */
+  --text-small: 0.875rem;     /* 14 */
+  --text-caption: 0.8125rem;  /* 13: أصغر حجم مسموح */
+  --leading-body: 1.6;
+  --leading-heading: 1.4;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ── المسافات: أساس 4px ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ── الأشكال ── */
+  --radius-sm: 4px;    /* الوسوم */
+  --radius-md: 6px;    /* الأزرار والحقول */
+  --radius-lg: 8px;    /* اللوحات */
+  --radius-pill: 999px;
+  --border-1: 1px;
+  --border-2: 2px;
+
+  /* ── المقاسات ── */
+  --control-h: 48px;       /* ارتفاع الزر والحقل على الهاتف */
+  --touch-min: 48px;       /* أصغر هدف لمس */
+  --gutter: 16px;
+  --bottom-nav-h: 64px;
+  --nav-w: 232px;
+  --content-max: 1200px;
+
+  /* ── الحركة ── */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* ── الطبقات ── */
+  --z-nav: 20;
+  --z-syncbar: 30;
+  --z-sheet: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  /* ── الألوان: الوضع الفاتح ── */
+  --color-ground: #F3F5F4;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F7F9F8;
+  --color-ink: #14211F;
+  --color-ink-muted: #55635F;
+  --color-line: #D5DDDB;            /* فواصل زخرفية فقط */
+  --color-line-soft: #E3E9E7;
+  --color-control-border: #6E827D;  /* حدود الحقول والأزرار الثانوية: 4.08:1 على السطح */
+
+  --color-brand: #0B5C55;
+  --color-brand-strong: #063F3A;
+  --color-brand-tint: #E4F0ED;
+  --color-on-brand: #FFFFFF;
+  --color-mark-accent: #7FD6C7;     /* علامة الصح في الشعار فقط، ثابت في الوضعين. انظر docs/BRAND.md */
+  --color-link: #0B5C55;
+
+  --color-nav: #0F2B2D;
+  --color-on-nav: #D7E3E1;
+  --color-nav-muted: #9DB5B2;
+  --color-nav-active: #1E4447;
+  --color-nav-line: #27484A;
+
+  --color-ok-text: #0B5C55;
+  --color-ok-bg: #DDF0EC;
+  --color-ok-border: #0B5C55;
+  --color-warn-text: #7A4A00;
+  --color-warn-bg: #FDF0D5;
+  --color-warn-border: #9A5B00;
+  --color-danger-text: #8C1D18;
+  --color-danger-bg: #FBE9E7;
+  --color-danger-border: #8C1D18;
+  --color-danger-solid: #8C1D18;
+  --color-on-danger: #FFFFFF;
+  --color-neutral-text: #33424C;
+  --color-neutral-bg: #E6EBEE;
+  --color-neutral-border: #4A5560;
+
+  --focus-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-brand);
+}
+
+/* ── الوضع الداكن ── */
+:root[data-theme="dark"] {
+  --color-ground: #0E1716;
+  --color-surface: #152221;
+  --color-surface-subtle: #1A2A28;
+  --color-ink: #E6EEEC;
+  --color-ink-muted: #A3B5B1;
+  --color-line: #2A3B39;
+  --color-line-soft: #223230;
+  --color-control-border: #7A908B;
+
+  --color-brand: #3DB3A3;
+  --color-brand-strong: #5CC4B4;
+  --color-brand-tint: #0F302C;
+  --color-on-brand: #04201C;
+  --color-link: #6FD0C1;
+
+  --color-nav: #0A1413;
+  --color-on-nav: #D7E3E1;
+  --color-nav-muted: #9DB5B2;
+  --color-nav-active: #18302E;
+  --color-nav-line: #223230;
+
+  --color-ok-text: #7FD6C7;
+  --color-ok-bg: #0F302C;
+  --color-ok-border: #3DB3A3;
+  --color-warn-text: #F2C879;
+  --color-warn-bg: #3A2A0A;
+  --color-warn-border: #D9A441;
+  --color-danger-text: #F5A9A3;
+  --color-danger-bg: #3B1513;
+  --color-danger-border: #F08A82;
+  --color-danger-solid: #F08A82;
+  --color-on-danger: #2A0605;
+  --color-neutral-text: #C5D0D6;
+  --color-neutral-bg: #1F2A30;
+  --color-neutral-border: #7A908B;
+}
+
+/* يتبع إعداد الجهاز ما لم يختر المستخدم وضعاً بنفسه */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-ground: #0E1716;
+    --color-surface: #152221;
+    --color-surface-subtle: #1A2A28;
+    --color-ink: #E6EEEC;
+    --color-ink-muted: #A3B5B1;
+    --color-line: #2A3B39;
+    --color-line-soft: #223230;
+    --color-control-border: #7A908B;
+    --color-brand: #3DB3A3;
+    --color-brand-strong: #5CC4B4;
+    --color-brand-tint: #0F302C;
+    --color-on-brand: #04201C;
+    --color-link: #6FD0C1;
+    --color-nav: #0A1413;
+    --color-on-nav: #D7E3E1;
+    --color-nav-muted: #9DB5B2;
+    --color-nav-active: #18302E;
+    --color-nav-line: #223230;
+    --color-ok-text: #7FD6C7;
+    --color-ok-bg: #0F302C;
+    --color-ok-border: #3DB3A3;
+    --color-warn-text: #F2C879;
+    --color-warn-bg: #3A2A0A;
+    --color-warn-border: #D9A441;
+    --color-danger-text: #F5A9A3;
+    --color-danger-bg: #3B1513;
+    --color-danger-border: #F08A82;
+    --color-danger-solid: #F08A82;
+    --color-on-danger: #2A0605;
+    --color-neutral-text: #C5D0D6;
+    --color-neutral-bg: #1F2A30;
+    --color-neutral-border: #7A908B;
+  }
+}
+
+/* ── التوسّع: الهاتف أولاً ── */
+@media (min-width: 768px) {
+  :root {
+    --gutter: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --text-display: 1.75rem;    /* 28 */
+    --text-title: 1.375rem;     /* 22 */
+    --text-heading: 1.125rem;   /* 18 */
+    --text-body: 0.9375rem;     /* 15: كثافة سطح المكتب */
+    --control-h: 44px;
+    --gutter: 44px;
+  }
+}
+
+/* ── تقليل الحركة ── */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}
