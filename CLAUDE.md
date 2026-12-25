@@ -41,6 +41,10 @@ uv run pytest                         # اختبارات السكربتات بك
 uv run python analyze_statements.py   # T0.2 على samples/private/statements
 uv run python match_receipts.py --init   # إنشاء truth.csv ليملأه المالك
 uv run python match_receipts.py       # T0.3
+uv run python read_receipts.py score  # T0.4
+uv run python score_ocr.py            # T0.6
 ```
+
+بقية الأوامر في `tools/phase0/README.md`.
 
 لا أوامر تشغيل للمنتج بعد.

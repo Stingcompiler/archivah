@@ -50,7 +50,8 @@ class LlamaServer:
         self.url = f"http://127.0.0.1:{port}"
         self.process = subprocess.Popen(
             ["llama-server", "-m", str(MODELS / model), "--mmproj", str(MODELS / mmproj),
-             "--host", "127.0.0.1", "--port", str(port), "--temp", "0", "-np", "1", "--load-mode", "none", *extra],
+             "--host", "127.0.0.1", "--port", str(port), "--temp", "0", "-np", "1", "--load-mode", "none",
+             "--cache-ram", "0", *extra],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for _ in range(240):
             if self.process.poll() is not None:
@@ -116,7 +117,9 @@ class Paddle:
         from paddleocr import PaddleOCRVL
         self.pipeline = PaddleOCRVL(pipeline_version="v1.8", vl_rec_backend="llama-cpp-server",
                                     vl_rec_server_url=self.server.url + "/v1",
-                                    vl_rec_max_concurrency=1, use_layout_deform=True)
+                                    vl_rec_max_concurrency=1, use_layout_deform=True,
+                                    # keep headers and footers: invoice numbers live there
+                                    markdown_ignore_labels=[])
 
     def read(self, path: Path) -> dict:
         parts = [r.markdown["markdown_texts"] for r in self.pipeline.predict(str(path))]

@@ -30,25 +30,26 @@ _LABEL = re.compile("|".join(f"(?P<{k}>{v})" for k, v in LABELS.items()), re.I)
 
 
 def fields(text: str) -> dict:
-    """Generic reading: the nearest fitting value after each label, else before it.
+    """Generic reading: the value next to each label.
 
-    An engine may print a right-to-left row as "value label", so both sides count.
-    None means not found. Nothing is guessed from an unlabelled number.
+    An engine may print a right-to-left row as "value label", even for some rows
+    of one receipt. A value on the label's own line is the only candidate. A
+    label alone on its line takes the next line, or the previous one if that
+    order explains more of the receipt or the next line is another label.
+    A candidate that cannot be read leaves the field empty: it is never replaced
+    by another field's value, and nothing is guessed from an unlabelled number.
     """
     from statements import clean, looks_like_date, parse_date, parse_money
     text = html.unescape(re.sub(r"<[^>]+>|\||\*|#", "\n", text))
-    lines = [line.strip(" :：") for line in clean(text).split("\n")]
-    # One item per line: split "label value" so both layouts look the same.
-    items: list[tuple[str, str]] = []
-    for line in filter(None, lines):
-        cursor = 0
+    lines: list[list[tuple[str, str]]] = []  # each line as (label or "", text) items
+    for line in clean(text).split("\n"):
+        items, cursor = [], 0
         for m in _LABEL.finditer(line):
-            if before := line[cursor:m.start()].strip(" :"):
-                items.append(("", before))
-            items.append((m.lastgroup, m.group()))
+            items += [("", line[cursor:m.start()].strip(" :：")), (m.lastgroup, m.group())]
             cursor = m.end()
-        if after := line[cursor:].strip(" :"):
-            items.append(("", after))
+        items.append(("", line[cursor:].strip(" :：")))
+        if items := [item for item in items if item[1]]:
+            lines.append(items)
 
     def fit(kind: str, value: str):
         if kind == "reference":
@@ -57,25 +58,36 @@ def fields(text: str) -> dict:
                 and not looks_like_date(value) else None
         if kind == "date":
             return parse_date(value)
-        number = re.sub(r"[^\d.,\s-]", "", value).strip(" .,-")
+        # Drop words around the number (currency), never a character inside it.
+        number = re.sub(r"(?<=\d)،(?=\d)", ",", value)
+        number = re.sub(r"^[^\d-]+|[^\d]+$", "", number)
         try:
             return parse_money(number)[0] if not looks_like_date(value) else None
         except ValueError:
             return None
 
-    out = {}
-    for kind in LABELS:
-        out[kind] = None
+    out = dict.fromkeys(LABELS)
+    alone: list[tuple[int, str]] = []
+    for n, items in enumerate(lines):
+        if len(items) == 1:
+            if items[0][0]:
+                alone.append((n, items[0][0]))
+            continue
+        step = -1 if items[-1][0] else 1  # "value label" lines end with a label
         for i, (label, _) in enumerate(items):
-            if label != kind:
-                continue
-            for j in (i + 1, i - 1):
-                if 0 <= j < len(items) and not items[j][0]:
-                    out[kind] = fit(kind, items[j][1])
-                    if out[kind] is not None:
-                        break
-            if out[kind] is not None:
-                break
+            if label and out[label] is None and 0 <= i + step < len(items) and not items[i + step][0]:
+                out[label] = fit(label, items[i + step][1])
+
+    def neighbour(n: int) -> str | None:
+        return lines[n][0][1] if 0 <= n < len(lines) and len(lines[n]) == 1 and not lines[n][0][0] else None
+
+    def explained(step: int) -> int:
+        return sum(fit(k, v) is not None for n, k in alone if (v := neighbour(n + step)))
+
+    step = 1 if explained(1) >= explained(-1) else -1
+    for n, label in alone:
+        if out[label] is None and (value := neighbour(n + step) or neighbour(n - step)):
+            out[label] = fit(label, value)
     return out
 
 

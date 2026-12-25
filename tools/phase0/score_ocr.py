@@ -19,6 +19,8 @@ from collections import Counter
 from itertools import combinations
 from pathlib import Path
 
+from rapidfuzz.distance import Levenshtein
+
 from statements import ascii_digits
 
 SAMPLES = Path(__file__).resolve().parents[2] / "samples"
@@ -31,28 +33,21 @@ KINDS = ("invoice", "receipt", "official", "form")
 def plain(text: str) -> str:
     """Bare text for comparison. Applied the same way to every engine and reference.
 
-    Removed: markup, diacritics, tatweel, punctuation. Kept as real differences:
+    Removed: markup, diacritics, tatweel, punctuation (so a number is compared by
+    its groups of digits, and a comma read as a dot is not caught here). Kept as real differences:
     hamza forms, ya / alef maqsura, ta marbuta / ha.
     """
     text = re.sub(r"<BLOCK>.*?<FORK>|</?PAGE>", " ", text)
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", text)
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)|<img>.*?</img>", " ", text)  # picture placeholders
     text = html.unescape(re.sub(r"<[^>]+>", " ", text))
     text = ascii_digits(unicodedata.normalize("NFKC", text))
     text = re.sub(r"[\u064b-\u065f\u0670\u0640\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]", "", text)
-    text = re.sub(r"(?<=\d)[.,](?=\d)", "", text)  # 1,234.50 stays one number
     text = re.sub(r"[^\w\s]|_", " ", text)
     return re.sub(r"\s+", " ", text).strip().casefold()
 
 
 def distance(a, b) -> int:
-    if len(a) < len(b):
-        a, b = b, a
-    row = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        previous, row[0] = row[0], i
-        for j, y in enumerate(b, 1):
-            previous, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, previous + (x != y))
-    return row[-1]
+    return Levenshtein.distance(a, b)
 
 
 def overlap(reference: list[str], found: list[str]) -> float | None:
@@ -100,6 +95,8 @@ def reading(engine: str, name: str, stem: str) -> dict | None:
 
 def looped(text: str) -> bool:
     """The same run of words many times over: the model got stuck."""
+    if re.search(r"([^\W_])\1{19,}", text):  # one letter or digit without end
+        return True
     words = plain(text).split()
     grams = Counter(tuple(words[i:i + 6]) for i in range(len(words) - 5))
     return bool(grams) and max(grams.values()) >= 8
