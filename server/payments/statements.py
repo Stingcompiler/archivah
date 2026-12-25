@@ -17,7 +17,7 @@ from core.errors import ApiError
 from core.journal import audit, lock
 from core.models import FileObject
 
-from .models import BankAccount, BankTransaction, StatementImport, StatementLine
+from .models import Allocation, BankAccount, BankTransaction, StatementImport, StatementLine
 from .parsers import pdf, table
 
 
@@ -91,6 +91,40 @@ def choose_date_order(actor: Actor, import_id, order) -> StatementImport:
         row.save(update_fields=["status", "columns"])
         audit("statement.dates_chosen", row, actor=actor, data={"order": order})
         jobs.enqueue("statement.import", row.id)
+    return row
+
+
+def void(actor: Actor, import_id, note: str) -> StatementImport:
+    """For a file brought in under the wrong account. Nothing is deleted (R3, I3): its rows stop being proof, unless
+    another statement has them too. A row that proved a payment holds the statement until a person undoes that."""
+    from . import matching
+
+    if not note:
+        raise ApiError("reason_required", "اكتب سبب القرار.")
+    with transaction.atomic():
+        lock("payments")
+        row = StatementImport.objects.select_for_update().filter(id=import_id).first()
+        if row is None:
+            raise ApiError("not_found", "العنصر غير موجود.", 404)
+        if row.status != StatementImport.Status.IMPORTED:
+            raise ApiError("statement_changed", "تغيّرت حالة الكشف منذ فتحته. افتحه من جديد.", 409)
+        row.status, row.void_note = StatementImport.Status.VOIDED, note
+        row.voided_at, row.voided_by = timezone.now(), actor.user
+        row.save(update_fields=["status", "void_note", "voided_at", "voided_by"])
+        held = (
+            Allocation.objects.filter(
+                reversed_at=None, transaction__in=StatementLine.objects.filter(statement=row).values("transaction")
+            )
+            .exclude(transaction__in=matching.standing())
+            .values_list("claim__number", flat=True)
+        )
+        if numbers := sorted(set(held)):
+            shown = "، ".join(map(str, numbers[:5])) + (f"، و {len(numbers) - 5} غيرها" if len(numbers) > 5 else "")
+            raise ApiError(
+                "statement_used", f"اعتُمدت بحركات هذا الكشف مطالبات: {shown}. ألغِ اعتمادها أولاً ثم أبطل الكشف.", 409
+            )
+        audit("statement.voided", row, actor=actor, data={"note": note})
+        matching.review_all()
     return row
 
 
@@ -179,7 +213,7 @@ def bring_in(import_id) -> None:
                 new.append(known)
             lines.append(known)
         elsewhere = defaultdict(list)
-        for t in BankTransaction.objects.exclude(account=row.account).filter(date__range=st.period):
+        for t in matching.standing().exclude(account=row.account).filter(date__range=st.period):
             elsewhere[t.date, t.debit, t.credit, t.balance].append(set(t.tokens))
         twice = sum(
             any(set(t.tokens) & marks for marks in elsewhere.get((t.date, t.debit, t.credit, t.balance), ()))

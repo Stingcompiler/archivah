@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Button, DataTable, EmptyState, Input, More, PageTitle, Problem, Select, Skeleton } from "@/components/ui";
 import type { Template } from "@/lib/batches";
+import { useOutbox } from "@/lib/hooks";
 import { usePages, useRemote } from "@/lib/remote";
 import { dateTime } from "@/lib/text";
 
@@ -17,6 +18,14 @@ function Archive() {
   const [template, setTemplate] = useState("");
   const templates = useRemote<{ templates: Template[] }>("/templates", true).data?.templates ?? [];
   const page = usePages<Found>(`/records?${new URLSearchParams({ ...(q && { q }), ...(template && { template_id: template }) })}`, "records");
+  // What was approved a moment ago may still be on its way. It is looked for again once it has arrived.
+  const waiting = useOutbox()?.length;
+  const before = useRef(waiting);
+  const { reload } = page;
+  useEffect(() => {
+    if (waiting === 0 && before.current) void reload();
+    before.current = waiting;
+  }, [waiting, reload]);
   const values = (r: Found) => r.values.filter((v) => v.value).map((v) => `${v.label}: ${v.value}`).join(" · ");
   return (
     <>

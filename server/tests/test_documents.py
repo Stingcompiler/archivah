@@ -371,7 +371,7 @@ def test_field_rules(kind, rules, value, broken):
 def test_a_client_system_sends_and_reads(desk):
     template = desk.template("invoice")["id"]
     system = Client()
-    secret = desk.ask("post", "keys", {"name": "المنصرفات"}, 201)["key"]
+    secret = desk.ask("post", "keys", {"name": "المنصرفات", "can_read_documents": True}, 201)["key"]
     system.credentials(HTTP_AUTHORIZATION=f"Bearer {secret}")
 
     def send(key, status=201):

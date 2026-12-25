@@ -29,6 +29,7 @@ class StatementImport(TenantModel):
         NEEDS_COLUMNS = "needs_columns"
         IMPORTED = "imported"
         REJECTED = "rejected"
+        VOIDED = "voided"  # brought in by mistake: its rows stay, and prove nothing
 
     account = models.ForeignKey(BankAccount, on_delete=models.PROTECT, related_name="+")
     file = models.ForeignKey(FileObject, on_delete=models.PROTECT, related_name="+")
@@ -44,6 +45,9 @@ class StatementImport(TenantModel):
     rows_total = models.PositiveIntegerField(default=0)
     rows_new = models.PositiveIntegerField(default=0)
     claims_matched = models.PositiveIntegerField(default=0)
+    voided_at = models.DateTimeField(null=True)
+    voided_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
+    void_note = models.CharField(max_length=500, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 

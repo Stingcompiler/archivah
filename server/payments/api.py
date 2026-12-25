@@ -106,6 +106,7 @@ def describe_import(i: StatementImport) -> dict:
         "period_to": i.period_to, "opening_balance": i.opening_balance, "closing_balance": i.closing_balance,
         "rows_total": i.rows_total, "rows_new": i.rows_new, "claims_matched": i.claims_matched,
         "created_at": i.created_at,
+        "voided": {"at": i.voided_at, "by": i.voided_by.name, "note": i.void_note} if i.voided_at else None,
     }  # fmt: skip
 
 
@@ -119,7 +120,7 @@ class Statements(PaymentsView):
     roles = {"GET": READERS, "POST": FINANCE}
 
     def get(self, request):
-        rows = StatementImport.objects.select_related("account").order_by("-id")
+        rows = StatementImport.objects.select_related("account", "voided_by").order_by("-id")
         return Response(page(request, rows, describe_import, "statements"))
 
     def post(self, request):
@@ -135,7 +136,7 @@ class StatementState(PaymentsView):
     roles = READERS
 
     def get(self, request, import_id):
-        row = StatementImport.objects.select_related("account").filter(id=import_id).first()
+        row = StatementImport.objects.select_related("account", "voided_by").filter(id=import_id).first()
         if row is None:
             raise missing()
         return Response(describe_import(row))
@@ -150,6 +151,16 @@ class StatementColumns(PaymentsView):
             return Response(describe_import(statements.choose_date_order(self.actor, import_id, body["date_order"])))
         roles = body.get("roles")
         return Response(describe_import(statements.choose_columns(self.actor, import_id, roles)))
+
+
+class VoidStatement(PaymentsView):
+    roles = FINANCE
+
+    def post(self, request, import_id):
+        note = self.check(
+            type("Data", (serializers.Serializer,), {"note": serializers.CharField(max_length=500, allow_blank=True)})
+        )["note"].strip()
+        return Response(describe_import(statements.void(self.actor, import_id, note)))
 
 
 # -------------------------------------------------------------------- claims
@@ -290,7 +301,10 @@ class Claim(PaymentsView):
         same = PaymentClaim.objects.select_related("payer").filter(reference_key=claim.reference_key)
         reading = ClaimReading.objects.filter(file=claim.file_id, status="done").first() if claim.file_id else None
         given = Allocation.objects.filter(claim=claim).order_by("id")
-        taken = {t.id: t for t in matching.with_free().filter(id__in=[g.transaction_id for g in given])}
+        taken = {
+            t.id: t
+            for t in matching.with_free(BankTransaction.objects.filter(id__in=[g.transaction_id for g in given]))
+        }
         history = AuditEntry.objects.select_related("actor").filter(entity_type="paymentclaim", entity_id=claim.id)
         body |= {
             "candidates": [

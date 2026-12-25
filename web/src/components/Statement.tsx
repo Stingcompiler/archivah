@@ -15,7 +15,7 @@ export interface Imported {
   id: string; account: Account; file_name: string; status: string; problem: string; warnings: string[];
   columns: Columns | { dates: [string, string, string][] } | null; period_from: string | null; period_to: string | null;
   opening_balance: number | null; closing_balance: number | null; rows_total: number; rows_new: number;
-  claims_matched: number; created_at: string;
+  claims_matched: number; created_at: string; voided: { at: string; by: string; note: string } | null;
 }
 
 export const STATEMENT_FILES = ".pdf,.xlsx,.csv,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -126,7 +126,12 @@ export function StatementResult({ first, onEnd }: { first: Imported; onEnd?: (ro
           <p className="text-small text-ink-muted">لم يُحفظ شيء من هذا الكشف. نزّله من جديد من البنك ثم ارفعه.</p>
         </>
       )}
-      {row.status === "imported" && (
+      {row.voided && (
+        <p className="rounded-md bg-neutral-bg p-3 text-neutral">
+          أُبطل في {dateTime(row.voided.at)} بقرار من {row.voided.by}. السبب: {row.voided.note}. لا تُثبت حركاته سداداً، إلا ما ورد منها في كشف آخر مقبول.
+        </p>
+      )}
+      {(row.status === "imported" || row.voided) && (
         <>
           <Facts rows={[
             ["الحساب", <span key="a">{row.account.bank} · <bdi dir="ltr">{row.account.number}</bdi></span>],

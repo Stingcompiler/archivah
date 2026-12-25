@@ -186,3 +186,30 @@ test("uuid7 is valid and ordered by time", () => {
 test("counts follow Arabic grammar", () => {
   expect([1, 2, 5, 12, 100].map(countItems)).toEqual(["عنصر واحد", "عنصران", "5 عناصر", "12 عنصراً", "100 عنصر"]);
 });
+
+test("a device that was only signed out keeps its work, and a lost one erases itself", async () => {
+  server.fail = "down";
+  await createNote("على هاتف ضائع");
+  await runSync();
+  Object.assign(server, { fail: null, signedIn: false, lost: "another" });
+  await runSync();
+  expect(getStatus().connection).toBe("signed_out");
+  expect(await outbox()).toHaveLength(1);
+
+  server.lost = "d1";
+  await runSync();
+  expect(await Promise.all(db.tables.map((t) => t.count()))).toEqual(db.tables.map(() => 0));
+  expect(server.notes.size).toBe(0);
+});
+
+test("the order to erase does not reach whoever signed in meanwhile", async () => {
+  Object.assign(server, { signedIn: false, lost: "d1" });
+  const fetch = server.fetch;
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const answer = await fetch(url, init);
+    await setMeta("session", { ...server.session(), device_id: "d2" });
+    return answer;
+  });
+  await runSync();
+  expect(await getMeta<{ device_id: string }>("session")).toMatchObject({ device_id: "d2" });
+});

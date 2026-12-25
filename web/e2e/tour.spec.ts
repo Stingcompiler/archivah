@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bar, closeAll, desktop, form, look, open, receipt, statement, today } from "./helpers";
+import { bar, bringFile, closeAll, desktop, form, look, open, receipt, statement, today } from "./helpers";
 
 test.afterEach(({ browser }) => closeAll(browser));
 
@@ -35,7 +35,7 @@ for (const [size, options] of [["360", {}], ["1280", desktop]] as const)
       }
       await expect(bar(page)).toHaveText("متصل");
       await page.goto("/statements/");
-      await page.getByLabel("رفع كشف حساب").setInputFiles(statement([
+      await bringFile(page, statement([
         [today(), "تحويل وارد", String(start), 77000], [today(), "تحويل من فرع بعيد باسم طويل", String(start + 1), 1400], [today(), "إيداع", String(start + 9), 60]]));
       await expect(page.getByText("مطالبات طابقت حركات")).toBeVisible();
       await look(page, `statement-result-${tag}`);

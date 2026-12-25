@@ -39,6 +39,7 @@ export const statementStatus: Record<string, [Tone, string]> = {
   uploaded: ["warn", "قيد القراءة"],
   needs_columns: ["warn", "ينتظر اختيارك"],
   imported: ["ok", "مقبول"],
+  voided: ["neutral", "مُبطل"],
   rejected: ["danger", "مرفوض"],
 };
 

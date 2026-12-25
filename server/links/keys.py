@@ -13,14 +13,14 @@ from core.errors import ApiError
 from .models import ApiKey
 
 
-def make(name: str, user, can_read_transactions: bool) -> tuple[ApiKey, str]:
+def make(name: str, user, **may: bool) -> tuple[ApiKey, str]:
     prefix, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
     row = ApiKey(
         name=name,
         prefix=prefix,
         secret_hash=hashlib.sha256(secret.encode()).hexdigest(),
         created_by=user,
-        can_read_transactions=can_read_transactions,
+        **may,
     )
     row.save()
     return row, f"ak_{prefix}_{secret}"

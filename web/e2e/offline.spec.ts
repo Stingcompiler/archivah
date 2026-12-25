@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { bar, closeAll, desktop, notes, open, rewrite, signIn, toNotes, write } from "./helpers";
+import { bar, closeAll, desktop, look, notes, open, rewrite, signIn, toNotes, write } from "./helpers";
 
 const main = "كلية الاختبار";
 test.afterEach(({ browser }) => closeAll(browser));
@@ -170,4 +170,29 @@ test("نسخة جديدة تُعرض ولا تُفرض، ولا تمس المن�
   } finally {
     writeFileSync("out/sw.js", worker);
   }
+});
+
+test("هاتف ضائع يُمسح ما عليه حين يتصل", async ({ browser, contextOptions }) => {
+  const [phone, context] = await open(browser, "mona", contextOptions, undefined, "/notes/");
+  await context.setOffline(true);
+  await write(phone, "على هاتف ضائع");
+  const [desk] = await open(browser, "omar", desktop, main, "/more/");
+  const row = desk.getByRole("listitem").filter({ hasText: "منى" }).first();
+  await row.getByRole("button", { name: "إلغاء" }).click();
+  await desk.getByLabel("الجهاز ضائع أو مسروق: امسح ما عليه").check();
+  await look(desk, "device-lost");
+  await desk.getByRole("dialog").getByRole("button", { name: "إلغاء الجهاز" }).click();
+  await expect(row).toContainText("ملغى، ويُمسح حين يتصل");
+  await expect(notes(phone, "على هاتف ضائع")).toHaveCount(1); // nothing can reach it yet
+  await context.setOffline(false);
+  await expect(phone).toHaveURL(/login/);
+  const left = await phone.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open("archivah"); r.onsuccess = () => ok(r.result); });
+    const count = (s: string) => new Promise<number>((ok) => {
+      const r = db.transaction(s).objectStore(s).count(); r.onsuccess = () => ok(r.result); });
+    return Promise.all([...db.objectStoreNames].map(count));
+  });
+  expect(left.every((n) => n === 0)).toBe(true);
+  await desk.reload();
+  await expect(desk.getByRole("listitem").filter({ hasText: "منى" }).filter({ hasText: "وصله أمر المسح" }).first()).toBeVisible();
 });

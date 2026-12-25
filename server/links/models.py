@@ -11,6 +11,7 @@ class ApiKey(TenantModel):
     prefix = models.CharField(max_length=12, unique=True)
     secret_hash = models.CharField(max_length=64)
     can_read_transactions = models.BooleanField(default=False)
+    can_read_documents = models.BooleanField(default=False)  # approved records: people's papers
     created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(null=True)

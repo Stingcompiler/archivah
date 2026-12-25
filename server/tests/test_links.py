@@ -67,6 +67,19 @@ def test_a_key_opens_only_what_it_should(system):
     assert bad.ask("get", "claims", status=401)["code"] == "bad_key"
 
 
+def test_papers_need_their_own_permission(system):
+    nobody = "0199aaaa-0000-7000-8000-000000000001"
+    for method, path in (("get", "records"), ("get", f"documents/{nobody}"), ("post", f"records/{nobody}/reference")):
+        assert system.ask(method, path, status=403)["code"] == "permission_denied"
+    reader = Client()
+    made = system.owner.ask("post", "keys", {"name": "r", "can_read_documents": True}, 201)
+    reader.credentials(HTTP_AUTHORIZATION=f"Bearer {made['key']}")
+    assert reader.ask("get", "records")["records"] == []
+    reader.ask("get", f"documents/{nobody}", status=404)
+    reader.ask("get", "transactions", status=403)
+    assert {k["name"]: k["can_read_documents"] for k in system.owner.ask("get", "keys")["keys"]}["r"]
+
+
 @pytest.fixture
 def receiver(monkeypatch):
     """Stands in for the client's server. `answers` holds the statuses it will give."""

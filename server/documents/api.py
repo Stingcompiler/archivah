@@ -307,7 +307,16 @@ class Documents(DocumentsView):
         return once(request, make)
 
 
-class OneDocument(DocumentsView):
+class RecordsView(DocumentsView):
+    """Approved records. A client system reads them only when the admin allowed its key to."""
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if self.actor.key and not self.actor.key.can_read_documents:
+            raise ApiError("permission_denied", "هذا المفتاح لا يقرأ سجلات المستندات.", 403)
+
+
+class OneDocument(RecordsView):
     roles = WRITERS | READERS | {API}
 
     def get(self, request, document_id):
@@ -360,7 +369,7 @@ class ExportDocument(DocumentsView):
 # ------------------------------------------------------------------- archive
 
 
-class Archive(DocumentsView):
+class Archive(RecordsView):
     """Approved records, by any word in them (WORK_ORDER 7.3)."""
 
     roles = WRITERS | READERS | {API}
@@ -390,7 +399,7 @@ class Archive(DocumentsView):
                 "approved_at": body["approved_at"], "values": shown[:4]}  # fmt: skip
 
 
-class Reference(DocumentsView):
+class Reference(RecordsView):
     roles = WRITERS | {API}
 
     def post(self, request, record_id):

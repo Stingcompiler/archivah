@@ -15,7 +15,7 @@ from core import jobs
 from core.invariants import record, run
 from core.models import AuditEntry, Role, TenantSettings
 from core.tenancy import tenant_context
-from payments import reports
+from payments import matching, reports
 from payments.models import Allocation, BankTransaction, PaymentClaim, StatementImport
 
 from .conftest import op
@@ -557,3 +557,64 @@ def test_a_visitor_cannot_break_the_page_for_the_staff(page):
     assert guest.ask("post", path, body | {"paid_on": "0001-01-01"}, 400, Payer_Ticket=ticket)["code"] == "invalid"
     guest.ask("post", path, body | {"purpose": "a\x01b"}, 201, Payer_Ticket=ticket)
     page.ask("get", "reports/claims?start=2026-01-01&end=2027-12-31&as_file=xlsx")
+
+
+def test_a_statement_under_the_wrong_account_is_voided(desk):
+    """Its rows stay, prove nothing, and are not in the way of the right account."""
+    other = desk.ask("post", "accounts", {"bank": "بنك آخر", "number": "99"}, 201)["id"]
+    loose = desk.claim(account_id=None)
+    wrong = desk.bring(xlsx(ROWS), other)
+    assert desk.see(loose)["claim"]["status"] == "matched"
+    void = f"statements/{wrong['id']}/void"
+    assert desk.ask("post", void, {"note": " "}, 400)["code"] == "reason_required"
+
+    # A row that proved a payment holds the statement, and the refusal leaves everything as it was.
+    desk.decide(loose, "confirm")
+    refusal = desk.ask("post", void, {"note": "حساب خطأ"}, 409)
+    assert refusal["code"] == "statement_used" and str(desk.see(loose)["claim"]["number"]) in refusal["message_ar"]
+    assert desk.ask("get", f"statements/{wrong['id']}")["status"] == "imported"
+    desk.decide(loose, "reverse", note="الكشف في حساب خطأ")
+
+    second = desk.claim(CREDITS[1], account_id=None)
+    assert second["status"] == "matched"
+    done = desk.ask("post", void, {"note": "حساب خطأ"})
+    assert (done["status"], done["voided"]["by"], done["voided"]["note"]) == ("voided", "sara", "حساب خطأ")
+    assert desk.see(second)["claim"]["status"] == "awaiting_statement"  # nothing covers its day any more
+    assert desk.see(loose)["allocations"][0]["reversed"]  # its history can still be read
+    assert desk.ask("get", "transactions")["transactions"] == []
+    assert BankTransaction.unscoped.count() == len(ROWS)
+    desk.ask("post", void, {"note": "x"}, 409)
+
+    right = desk.bring(xlsx(ROWS))
+    assert right["rows_new"] == len(ROWS) and not [w for w in right["warnings"] if "حساب آخر" in w]
+    assert desk.see(second)["claim"]["status"] == "matched"
+    desk.decide(second, "confirm")
+    assert not any(run().values())
+
+
+def test_rows_that_another_statement_also_has_stay(desk):
+    first, second = desk.bring(xlsx(ROWS[:40])), desk.bring(xlsx(ROWS[25:]))
+    claim = desk.claim(next(r for r in ROWS[25:40] if r["credit"]))
+    desk.decide(claim, "confirm")
+
+    def standing():
+        with tenant_context(desk.tenant.id):
+            return matching.standing().count()
+
+    assert standing() == len(ROWS)
+    desk.ask("post", f"statements/{second['id']}/void", {"note": "x"})  # the first one still proves the claim
+    assert standing() == 40
+    desk.ask("post", f"statements/{first['id']}/void", {"note": "x"}, 409)
+    assert desk.bring(xlsx(ROWS[25:]))["rows_new"] == 0  # they come back, and are not written twice
+    assert standing() == len(ROWS)
+    assert not any(run().values())
+
+
+def test_only_finance_voids_and_the_check_sees_a_forced_one(paid, sign_in):
+    paid.decide(paid.claim(), "confirm")
+    path = f"statements/{StatementImport.unscoped.get().id}/void"
+    for name, role in (("e", Role.ENTRY), ("r", Role.REVIEWER)):
+        sign_in("a", name, role).ask("post", path, {"note": "x"}, 403)
+    with tenant_context(paid.tenant.id):
+        StatementImport.objects.update(status="voided")
+    assert run()["I2"] == 1

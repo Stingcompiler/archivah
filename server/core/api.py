@@ -1,7 +1,11 @@
 """HTTP endpoints. The rules live in auth, sync, notes and files."""
 
+import uuid
+from datetime import timedelta
+
 from django.contrib.auth import authenticate, login, logout
 from django.db import connection, transaction
+from django.db.models import Q
 from django.http import FileResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -76,6 +80,16 @@ def describe_session(request, actor) -> dict:
     }
 
 
+def told_to_wipe(device_id: str) -> bool:
+    """A lost device has no session left. It names itself by its own unguessable id, and learns nothing else."""
+    try:
+        lost = Device.unscoped.filter(id=uuid.UUID(device_id), wipe=True)
+    except ValueError:
+        return False
+    lost.filter(wipe_told_at=None).update(wipe_told_at=timezone.now())
+    return lost.exists()
+
+
 class Session(APIView):
     """GET says who is signed in, POST signs in, DELETE signs out."""
 
@@ -85,7 +99,8 @@ class Session(APIView):
 
     def get(self, request):
         if request.auth is None:
-            return Response({"signed_in": False, "csrf_token": get_token(request)})
+            wipe = told_to_wipe(request.query_params.get("device", ""))
+            return Response({"signed_in": False, "csrf_token": get_token(request), "wipe": wipe})
         return Response(describe_session(request, request.auth))
 
     def post(self, request):
@@ -144,7 +159,8 @@ class Devices(TenantView):
     roles = {Role.ADMIN}
 
     def get(self, request):
-        rows = Device.objects.select_related("user").filter(revoked_at=None).order_by("-last_seen_at")
+        lost = Q(wipe=True, revoked_at__gte=timezone.now() - timedelta(days=30))
+        rows = Device.objects.select_related("user").filter(Q(revoked_at=None) | lost).order_by("-last_seen_at")
         return Response(
             {
                 "devices": [
@@ -154,6 +170,8 @@ class Devices(TenantView):
                         "user": d.user.name,
                         "last_seen_at": d.last_seen_at,
                         "current": d.id == self.actor.device.id,
+                        "wipe": d.wipe,
+                        "wipe_told_at": d.wipe_told_at,
                     }
                     for d in rows
                 ]
@@ -162,17 +180,20 @@ class Devices(TenantView):
 
 
 class RevokeDevice(TenantView):
+    """Ends its session. What it did not send stays on it, unless `wipe` says the device is lost."""
+
     roles = {Role.ADMIN}
 
     def post(self, request, device_id):
+        wipe = isinstance(request.data, dict) and request.data.get("wipe") is True
         with transaction.atomic():
             device = Device.objects.select_for_update().filter(id=device_id).first()
             if device is None:
                 raise ApiError("not_found", "العنصر غير موجود.", 404)
             if device.revoked_at is None:
-                device.revoked_at = timezone.now()
-                device.save(update_fields=["revoked_at"])
-                audit("device.revoked", device, actor=self.actor)
+                device.revoked_at, device.wipe = timezone.now(), wipe
+                device.save(update_fields=["revoked_at", "wipe"])
+                audit("device.revoked", device, actor=self.actor, data={"wipe": wipe})
         return Response({"id": str(device.id)})
 
 

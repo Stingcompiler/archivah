@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { LockSettings } from "@/components/LockSettings";
-import { Banner, Button, Dialog, PageTitle } from "@/components/ui";
+import { Banner, Button, Checkbox, Dialog, PageTitle } from "@/components/ui";
 import { has, seesAll } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
 import type { SessionInfo } from "@/lib/db";
@@ -85,12 +85,13 @@ function Theme() {
   );
 }
 
-interface Device { id: string; name: string; user: string; last_seen_at: string; current: boolean }
+interface Device { id: string; name: string; user: string; last_seen_at: string; current: boolean; wipe: boolean; wipe_told_at: string | null }
 
 function Devices() {
   const [devices, setDevices] = useState<Device[]>();
   const [message, setMessage] = useState<string>();
   const [asking, setAsking] = useState<Device>();
+  const [lost, setLost] = useState(false);
   const load = useCallback(async () => {
     try {
       setDevices((await api<{ devices: Device[] }>("/devices")).devices);
@@ -103,7 +104,7 @@ function Devices() {
   async function revoke(device: Device) {
     setAsking(undefined);
     try {
-      await api(`/devices/${device.id}/revoke`, { method: "POST" });
+      await api(`/devices/${device.id}/revoke`, { method: "POST", body: { wipe: lost } });
       await load();
     } catch (why) {
       setMessage(why instanceof ApiError ? why.message_ar : "إلغاء الجهاز يحتاج اتصالاً.");
@@ -120,14 +121,20 @@ function Devices() {
               <span className="block font-medium">{d.user}</span>
               <span className="block text-small text-ink-muted"><bdi>{d.name}</bdi> · آخر ظهور {dateTime(d.last_seen_at)}</span>
             </span>
-            {d.current ? <span className="shrink-0 text-small text-ink-muted">هذا الجهاز</span>
-              : <Button kind="danger" onClick={() => setAsking(d)}>إلغاء</Button>}
+            {d.current || d.wipe ? (
+              <span className="shrink-0 text-small text-ink-muted">
+                {d.current ? "هذا الجهاز" : d.wipe_told_at ? "وصله أمر المسح" : "ملغى، ويُمسح حين يتصل"}
+              </span>
+            ) : <Button kind="danger" onClick={() => { setLost(false); setAsking(d); }}>إلغاء</Button>}
           </li>
         ))}
       </ul>
       {asking && (
         <Dialog title="إلغاء الجهاز" onClose={() => setAsking(undefined)}>
-          <p>تنتهي جلسة {asking.user} على <bdi>{asking.name}</bdi> فوراً. ما لم يُرفع منه يبقى عليه حتى يسجّل الدخول من جديد.</p>
+          <p>تنتهي جلسة {asking.user} على <bdi>{asking.name}</bdi> فوراً. {lost
+            ? "يُمسح كل ما عليه حين يُفتح التطبيق وهو متصل، ومعه ما لم يُرفع. حتى ذلك الحين يبقى عليه."
+            : "ما لم يُرفع منه يبقى عليه حتى يسجّل الدخول من جديد."}</p>
+          <Checkbox checked={lost} onChange={(e) => setLost(e.target.checked)}>الجهاز ضائع أو مسروق: امسح ما عليه</Checkbox>
           <div className="flex flex-col gap-2 lg:flex-row">
             <Button kind="danger" onClick={() => void revoke(asking)}>إلغاء الجهاز</Button>
             <Button kind="secondary" onClick={() => setAsking(undefined)}>رجوع</Button>

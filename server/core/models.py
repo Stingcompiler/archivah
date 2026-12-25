@@ -84,6 +84,8 @@ class Device(TenantModel):
     created_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
+    wipe = models.BooleanField(default=False)  # lost: what it keeps is erased the next time it asks
+    wipe_told_at = models.DateTimeField(null=True)
 
     class Meta:
         constraints = [

@@ -1,6 +1,7 @@
+import { writeFileSync } from "node:fs";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { bar, closeAll, desktop, form, open } from "./helpers";
+import { bar, closeAll, desktop, form, look, open } from "./helpers";
 
 test.afterEach(({ browser }) => closeAll(browser));
 
@@ -161,7 +162,7 @@ test("تصحيح متأخر من جهاز آخر يصير تعارضاً في ح
 });
 
 test("قالب من الصفر، والأرشيف، ورمز تحقق يتوقف عند إلغائه", async ({ browser }) => {
-  const [admin] = await open(browser, "amal", desktop, undefined, "/templates/");
+  const [admin] = await open(browser, "amal", { ...desktop, serviceWorkers: "block" }, undefined, "/templates/");
   await admin.getByRole("link", { name: "قالب جديد" }).click();
   await admin.getByLabel("صورة النموذج").setInputFiles(await file(browser, "نموذج"));
   await expect(admin.getByAltText("نموذج المستند")).toBeVisible();
@@ -188,15 +189,28 @@ test("قالب من الصفر، والأرشيف، ورمز تحقق يتوقف
   await expect(admin.getByText("في السجل حقول تخالف قواعدها")).toBeVisible();
   await field(admin, "field_1").getByLabel(/الاسم/).fill(name);
   await expect(field(admin, "field_2").getByLabel(/البرنامج/)).toHaveValue("المحاسبة");
+  // The approval is held on its way, so the search comes first and finds nothing yet.
+  await admin.route("**/sync/push", async (route) => { await new Promise((ok) => setTimeout(ok, 3000)); await route.continue(); });
   await admin.getByRole("button", { name: "اعتماد", exact: true }).click();
 
   await admin.getByRole("link", { name: "الأرشيف" }).click();
   await admin.getByLabel(/^بحث/).fill(name);
   await admin.getByRole("button", { name: "بحث" }).click();
+  await expect(admin.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
   await admin.getByRole("table", { name: "السجلات" }).getByRole("link").click();
   await admin.getByRole("group", { name: "ما يظهر في الصفحة" }).getByLabel("الاسم").check();
   await admin.getByRole("button", { name: "إنشاء رمز" }).click();
   const link = await admin.getByLabel("رابط التحقق").inputValue();
+  await expect(admin.getByRole("img", { name: "رمز QR لرابط التحقق" })).toBeVisible();
+  await look(admin, "verify-code");
+  const saving = admin.waitForEvent("download");
+  await admin.getByRole("link", { name: "تنزيل صورة الرمز" }).click();
+  const picture = await saving;
+  expect(picture.suggestedFilename()).toMatch(/^verify-\d+\.png$/);
+  if (process.env.SHOTS) { // to be read by another program than the one that made it
+    await picture.saveAs(`${process.env.SHOTS}/qr.png`);
+    writeFileSync(`${process.env.SHOTS}/qr.txt`, link);
+  }
 
   const guest = await (await browser.newContext()).newPage();
   await guest.goto(link);

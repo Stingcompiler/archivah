@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +22,9 @@ import { useConflicts, useDocs, useLive, useOnline, useOutbox, useParam, useSess
 import { docStatus } from "@/lib/labels";
 import { useAction, useRemote } from "@/lib/remote";
 import { reviewDocument, type Typed } from "@/lib/sync";
+
+// Only who makes a verification code needs it.
+const QrPicture = dynamic(() => import("@/components/QrPicture"), { ssr: false });
 
 /** The page from this device when it is here, and from the server when it is not. */
 function PagePicture({ file, local, number, frames, active }:
@@ -84,6 +88,7 @@ function AfterApproval({ doc, convert, session }: { doc: Doc; convert: boolean; 
             <div key={t.id} className="flex flex-col gap-2">
               <CopyText label="رابط التحقق" text={location.origin + t.path}
                 hint={`يعرض: ${fields.filter((f) => t.shown.includes(f.key)).map((f) => f.label).join("، ")}`} />
+              <QrPicture text={location.origin + t.path} name={`verify-${doc.number}`} />
               <Button kind="danger" disabled={act.busy} onClick={() => void act.run(async () => {
                 await api(`/tokens/${t.id}/revoke`, { method: "POST" }); await remote.reload(); })}>إلغاء الرمز</Button>
             </div>
