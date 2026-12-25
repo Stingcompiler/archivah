@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { LockSettings } from "@/components/LockSettings";
 import { Banner, Button, Dialog, PageTitle } from "@/components/ui";
 import { has, seesAll } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
@@ -204,6 +205,7 @@ function More() {
       </section>
       <Places session={session} />
       <Install />
+      <LockSettings />
       {has(session, "documents") && <WifiOnly />}
       <Storage />
       <Theme />

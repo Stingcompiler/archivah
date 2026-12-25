@@ -8,7 +8,9 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { decides, has, homeOf, seesAll } from "@/lib/access";
 import type { SessionInfo } from "@/lib/db";
 import { useConflicts, useOutbox, useSession, useSyncStatus } from "@/lib/hooks";
+import { useLock, watchLock } from "@/lib/lock";
 import { startSync } from "@/lib/sync";
+import { LockScreen } from "./LockScreen";
 import { Logo } from "./Logo";
 import { SyncBar } from "./SyncBar";
 import { Banner, Button, ButtonLink, Dialog, Skeleton } from "./ui";
@@ -82,18 +84,32 @@ function NewVersion() {
 /** `full` leaves out the navigation: the camera and the review of a document need the whole screen. */
 export function AppShell({ children, full = false }: { children: ReactNode; full?: boolean }) {
   const session = useSession();
+  const lock = useLock();
+  useEffect(watchLock, []);
+  const opened = useRef(false); // a screen that was never open is not even drawn behind the lock
   const router = useRouter();
-  const path = usePathname();
-  const { connection } = useSyncStatus();
-  const attention = (useOutbox()?.length ?? 0) + (useConflicts()?.length ?? 0);
 
   useEffect(() => { if (session === null) router.replace("/login/"); }, [session, router]);
   const signedIn = Boolean(session);
   useEffect(() => (signedIn ? startSync() : undefined), [signedIn]);
-  const [capturing, setCapturing] = useState(false);
 
-  if (!session) return <main className="p-gutter"><Skeleton /></main>;
-  if (full) return children;
+  if (!session || !lock.ready) return <main className="p-gutter"><Skeleton /></main>;
+  if (!lock.locked) opened.current = true;
+  return (
+    <>
+      <div className={lock.locked || lock.covered ? "veiled contents" : "contents"}>
+        {opened.current && (full ? children : <Frame session={session}>{children}</Frame>)}
+      </div>
+      {lock.locked && <LockScreen session={session} />}
+    </>
+  );
+}
+
+function Frame({ session, children }: { session: SessionInfo; children: ReactNode }) {
+  const path = usePathname();
+  const { connection } = useSyncStatus();
+  const attention = (useOutbox()?.length ?? 0) + (useConflicts()?.length ?? 0);
+  const [capturing, setCapturing] = useState(false);
   const places = placesFor(session);
   const camera = session.can_write && (has(session, "payments") || has(session, "documents"));
   const middle = Math.ceil(places.filter((p) => !p.wide).length / 2);
