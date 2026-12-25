@@ -1,10 +1,13 @@
 from datetime import date
 
 import pytest
+from bidi.algorithm import get_display
 
 import analyze_statements
+import make_random
 import synth
-from statements import header_role, parse_date, parse_money, read_statement
+from statements import RawRow, header_role, parse_date, parse_money, read_statement, reading_order
+from payments.parsers.pdf import _build
 
 
 def as_tuples(st):
@@ -144,3 +147,23 @@ def test_summary_has_no_real_values(tmp_path, capsys):
     for r in rows:
         assert r["ref"] not in printed and synth.money(r["balance"]) not in printed
     assert rows[0]["ref"] in (tmp_path / "out" / "T0.2-details.json").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("logical", [
+    "تحويل وارد من هبة صالح 0968772277", "رسوم الإجمالي 12/03/2026", "تحويل Ahmed Osman فرع الخرطوم", "دفعة (قسط 2) 1,250.50",
+    "Transfer from أحمد عثمان ref 123456",
+])  # fmt: skip
+def test_text_is_kept_as_a_person_reads_it(logical):
+    seen = get_display(logical, base_dir="L" if logical[0].isascii() else "R")  # as the page shows it, left to right
+    assert reading_order(seen) == logical
+
+
+def test_a_footer_is_passed_over_and_an_amount_never_is():
+    foot = {"date": "01/11/2026", "description": synth.ar("تاريخ الطباعة"), "reference": synth.ar("صفحة 1 من 2")}
+    assert _build([RawRow(1, foot)], False) == ([], None, [])
+    assert _build([RawRow(1, foot | {"credit": "5.00"})], False)[2]
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_random_layouts(tmp_path, seed):
+    assert make_random.outcome(seed, str(tmp_path))[1] == "right"

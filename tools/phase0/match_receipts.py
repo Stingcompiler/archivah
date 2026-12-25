@@ -20,7 +20,7 @@ from pathlib import Path
 
 from analyze_statements import ROLE_NAMES, SAMPLES
 from statements import (
-    Row, Statement, clean, find_statements, merge_rows, parse_date, parse_money, read_statement,
+    Row, Statement, clean, find_statements, merge_rows, number_forms, parse_date, parse_money, read_statement,
 )
 
 COLUMNS = ["file", "reference", "amount", "date"]
@@ -96,11 +96,6 @@ def load_truth(path: Path) -> tuple[list[Receipt], list[str]]:
 # ----------------------------------------------------------------- matching
 
 
-def _variants(text: str) -> set[str]:
-    """The text, with line wraps closed, and with spaces inside numbers closed."""
-    return {text, text.replace("\n", ""), re.sub(r"(?<=\d)\s+(?=\d)", "", text)}
-
-
 def field_with_reference(row: Row, reference: str) -> str:
     """The field that holds exactly this reference, or ""."""
     if re.sub(r"\s", "", row.reference) == reference:
@@ -109,7 +104,7 @@ def field_with_reference(row: Row, reference: str) -> str:
         return ""
     pattern = re.compile(rf"(?<![A-Za-z0-9]){re.escape(reference)}(?![A-Za-z0-9])")
     for name in ("reference", "description", "other"):
-        if any(pattern.search(v) for v in _variants(getattr(row, name))):
+        if any(pattern.search(v) for v in number_forms(getattr(row, name))):
             return name
     return ""
 
@@ -122,7 +117,7 @@ def nearly_has_reference(row: Row, reference: str) -> bool:
     if len(wanted) < MIN_IN_TEXT:
         return False
     for name in ("reference", "description", "other"):
-        for variant in _variants(getattr(row, name)):
+        for variant in number_forms(getattr(row, name)):
             for token in re.findall(r"[A-Za-z0-9][A-Za-z0-9/_-]*", variant):
                 have = norm(token)
                 if len(have) >= MIN_IN_TEXT and (wanted in have or have in wanted):

@@ -43,8 +43,7 @@ def tokens(reference: str, description: str) -> list[str]:
     found = {reference_key(reference)[:80]}
     for text in (reference, description):
         text = pdf.clean(text)
-        # As written, with line wraps closed, and with spaces inside a number closed.
-        for form in (text, text.replace("\n", ""), re.sub(r"(?<=\d)\s+(?=\d)", "", text)):
+        for form in pdf.number_forms(text):
             found |= {w for w in re.findall(r"[A-Za-z0-9]+", form) if sum(c.isdigit() for c in w) >= 6 and len(w) <= 80}
     return sorted(found - {""})
 

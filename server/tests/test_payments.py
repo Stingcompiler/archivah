@@ -115,6 +115,11 @@ def test_1_a_whole_season(desk, tmp_path):
     assert not any(run().values())
 
 
+def test_arabic_from_a_pdf_is_kept_as_it_is_read(desk, tmp_path):
+    desk.bring(pdf(tmp_path, ROWS))
+    assert {t["description"] for t in desk.ask("get", "transactions")["transactions"]} == {"تحويل"}
+
+
 def test_2_the_same_reference_again_goes_to_review(desk, tmp_path):
     desk.bring(pdf(tmp_path, ROWS))
     first, second = desk.claim(), desk.claim(payer_name="آخر")
