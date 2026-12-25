@@ -6,7 +6,7 @@
   "scripts": {
     "assets": "node scripts/assets.mjs",
     "dev": "npm run assets && next dev",
-    "build": "npm run assets && next build && node scripts/build-sw.mjs && node scripts/check-output.mjs",
+    "build": "npm run assets && next build && node scripts/build-pay.mjs && node scripts/build-sw.mjs && node scripts/check-output.mjs",
     "typecheck": "npm run assets && next typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --project=phone",
@@ -19,6 +19,7 @@
     "@types/react": "^19.3.4",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.9",
+    "subset-font": "^2.10.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
