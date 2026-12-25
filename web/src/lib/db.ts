@@ -97,6 +97,7 @@ export interface SessionInfo {
   role: string;
   can_write: boolean;
   halted: boolean;
+  epoch: string; // changes when the server came back from a backup
   features: string[];
   csrf_token: string;
 }
@@ -149,9 +150,10 @@ export function keepFor<T>(device: string | undefined, tables: Table[], write: (
   });
 }
 
-/** Work here that the server does not have: waiting changes, and documents photographed and not finished. */
+/** Work here that the server does not have: waiting changes, documents photographed and not finished, and what a
+ *  restored server may have lost. */
 export const unsent = async () =>
-  (await db.outbox.count()) + Object.keys((await getMeta<Record<string, string[]>>("drafts")) ?? {}).length;
+  (await db.outbox.count()) + ((await getMeta<unknown[]>("aside"))?.length ?? 0) + Object.keys((await getMeta<Record<string, string[]>>("drafts")) ?? {}).length;
 
 /** Signing out leaves nothing of the organisation on the device. */
 export const wipe = () =>

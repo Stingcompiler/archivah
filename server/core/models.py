@@ -164,6 +164,20 @@ class Breach(models.Model):
         constraints = [models.UniqueConstraint(fields=["name"], condition=Q(cleared_at=None), name="breach_open_once")]
 
 
+class Restoration(models.Model):
+    """This database came back from a backup. Devices compare the last id with the one they know: the numbers the
+    change log gave after the backup will be given again, so what a device "has seen" no longer means anything."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
+    at = models.DateTimeField(auto_now_add=True)
+    taken_at = models.DateTimeField()
+
+
+def epoch() -> str:
+    last = Restoration.objects.order_by("-at").values_list("id", flat=True).first()
+    return str(last or "")
+
+
 class Job(TenantModel):
     """Work for later. This table is the truth; the queue only says "look now"."""
 

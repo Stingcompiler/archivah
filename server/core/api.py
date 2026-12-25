@@ -17,7 +17,7 @@ from .auth import SESSION_DEVICE, WRITERS, OptionalAuthentication, actor_for
 from .errors import ApiError
 from .invariants import halted
 from .journal import audit
-from .models import Device, FeatureGrant, Membership, Role
+from .models import Device, FeatureGrant, Membership, Role, epoch
 from .tenancy import tenant_context
 from .tenant_view import TenantView
 from .text import login_name
@@ -72,6 +72,7 @@ def describe_session(request, actor) -> dict:
         "can_write": actor.role in WRITERS,
         "features": sorted(features),
         "halted": halted(),
+        "epoch": epoch(),
     }
 
 
