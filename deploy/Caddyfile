@@ -1,6 +1,10 @@
 # One origin for the app and its API. Used in development, in tests and in production.
 {
 	admin off
+	servers {
+		# Who may say where a visitor came from: the server's own Caddy, when this one runs behind it.
+		trusted_proxies static {$ARCHIVAH_TRUSTED_PROXIES:127.0.0.1/32}
+	}
 }
 
 {$ARCHIVAH_SITE:http://localhost:8080} {

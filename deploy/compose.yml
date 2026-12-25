@@ -1,0 +1,95 @@
+# One stack that touches nothing else on the server. Only 127.0.0.1:8700 is open, for the server's own Caddy.
+# Started by release.sh, which sets ARCHIVAH_RELEASE. The limits keep it from taking memory from its neighbours.
+name: archivah
+
+x-safe: &safe
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+x-app: &app
+  <<: *safe
+  image: archivah-server:${ARCHIVAH_RELEASE:?}
+  env_file: [{ path: "${ARCHIVAH_ENV_FILE:-/etc/archivah.env}" }]
+  environment: &settings
+    ARCHIVAH_ENV: production
+    ARCHIVAH_DB_HOST: db
+    ARCHIVAH_DB_PORT: "5432"
+    ARCHIVAH_REDIS_URL: redis://queue:6379/0
+    ARCHIVAH_MEDIA: /data/media
+    ARCHIVAH_WATCH_STATE: /data/state/watch.json
+    ARCHIVAH_BACKUP_WORK: /data/state/backup
+    ARCHIVAH_PROXIES: "2"
+  # Never made by Docker: with the encrypted folder closed, the app must not start on an empty one.
+  volumes:
+    - { type: bind, source: /srv/archivah/data/media, target: /data/media, bind: { create_host_path: false } }
+    - { type: bind, source: /srv/archivah/data/state, target: /data/state, bind: { create_host_path: false } }
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  networks: [inside, outside]
+  depends_on:
+    db: { condition: service_healthy }
+    queue: { condition: service_healthy }
+
+services:
+  db:
+    <<: *safe
+    image: public.ecr.aws/docker/library/postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${ARCHIVAH_DB_ROOT_PASSWORD:?}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+      ARCHIVAH_DB_NAME: ${ARCHIVAH_DB_NAME:?}
+      ARCHIVAH_DB_USER: ${ARCHIVAH_DB_USER:?}
+      ARCHIVAH_DB_PASSWORD: ${ARCHIVAH_DB_PASSWORD:?}
+    volumes:
+      - { type: bind, source: /srv/archivah/data/db, target: /var/lib/postgresql/data, bind: { create_host_path: false } }
+      - { type: bind, source: ./init-db.sh, target: /docker-entrypoint-initdb.d/init-db.sh, read_only: true }
+    networks: [inside]
+    mem_limit: 384m
+    healthcheck: { test: ["CMD-SHELL", "psql -U postgres -d \"$$ARCHIVAH_DB_NAME\" -c 'select 1'"], interval: 5s, retries: 24 }
+
+  queue:
+    <<: *safe
+    image: public.ecr.aws/docker/library/redis:8-alpine
+    # Nothing is lost with it: every job is a row in the database (server/README.md).
+    command: [redis-server, --save, "", --appendonly, "no", --maxmemory, 48mb, --maxmemory-policy, volatile-lru]
+    networks: [inside]
+    mem_limit: 96m
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 12 }
+
+  app:
+    <<: *app
+    mem_limit: 640m
+    cpus: 2
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/api/v1/health', headers={'Host': os.environ['ARCHIVAH_HOSTS'].split(',')[0], 'X-Forwarded-Proto': 'https'}), timeout=4)"]
+      interval: 10s
+      start_period: 40s
+
+  worker:
+    <<: *app
+    command: [celery, -A, config, worker, -B, -s, /tmp/beat, --pool, threads, --concurrency, "2", -Q, "default,webhooks,reading", --loglevel, warning]
+    mem_limit: 640m
+    cpus: 1
+    healthcheck: { test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$(hostname) --timeout 8"], interval: 60s, timeout: 25s, start_period: 90s, start_interval: 5s }
+
+  web:
+    <<: *safe
+    image: archivah-web:${ARCHIVAH_RELEASE:?}
+    environment:
+      ARCHIVAH_SITE: ":8080"
+      ARCHIVAH_API: app:8000
+      ARCHIVAH_WEB: /srv/web
+      ARCHIVAH_TRUSTED_PROXIES: private_ranges
+    read_only: true
+    tmpfs: [/tmp, /config, /data]
+    cap_drop: [ALL]
+    ports: ["127.0.0.1:${ARCHIVAH_LOCAL_PORT:-8700}:8080"]
+    networks: [outside]
+    mem_limit: 96m
+    healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/login/"], interval: 30s, start_period: 20s, start_interval: 2s }
+
+networks:
+  inside: { internal: true }
+  outside: {}
