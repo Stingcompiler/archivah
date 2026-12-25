@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
+import { cacheNames } from "workbox-core";
+import { cleanupOutdatedCaches, getCacheKeyForURL, precacheAndRoute } from "workbox-precaching";
 import { pendingItems } from "./lib/db";
 import { getStatus, runSync } from "./lib/sync";
 
@@ -7,8 +8,27 @@ declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: { url: string; r
 
 // The whole app is kept on the device, so opening it never waits for the network.
 // What comes after "?" is read by the page itself. API calls are not touched here: their data lives in the local database.
-precacheAndRoute(self.__WB_MANIFEST, { directoryIndex: "index.html", ignoreURLParametersMatching: [/./] });
+const files = self.__WB_MANIFEST;
+precacheAndRoute(files, { directoryIndex: "index.html", ignoreURLParametersMatching: [/./] });
 cleanupOutdatedCaches();
+
+// Workbox fetches the files one by one from the first, and passes over those already kept. Far from the server that takes
+// a minute, so others are fetched beside it from the last. A failure here changes nothing: Workbox decides if all arrived.
+async function ahead() {
+  const cache = await caches.open(cacheNames.precache);
+  const left = [...files];
+  const next = async () => {
+    for (let file = left.pop(); file; file = left.pop()) {
+      const key = getCacheKeyForURL(file.url);
+      if (!key || (await cache.match(key))) continue;
+      const answer = await fetch(file.url, { cache: file.revision ? "reload" : "default", credentials: "same-origin" });
+      // A page cannot be opened from an answer that was redirected, so it is kept as a new one.
+      if (answer.ok) await cache.put(key, answer.redirected ? new Response(await answer.blob(), { headers: answer.headers }) : answer);
+    }
+  };
+  await Promise.allSettled(Array.from({ length: 8 }, next));
+}
+self.addEventListener("install", (event) => event.waitUntil(ahead()));
 
 // From the first visit on: a page opened before the worker was ready would lose its files when the network goes.
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
