@@ -7,13 +7,21 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from core.models import IdempotentCall, Job
+from core.models import IdempotentCall, Job, pulse
 
 
 class Command(BaseCommand):
     help = "Once a day: checks the invariants, and removes what is no longer needed."
 
     def handle(self, *args, **options):
+        try:
+            self.work()
+        except Exception:
+            pulse("nightly", ok=False)
+            raise
+        pulse("nightly")
+
+    def work(self):
         old = timezone.now() - timedelta(days=30)
         IdempotentCall.unscoped.filter(at__lt=old).delete()
         Job.unscoped.filter(status=Job.Status.DONE, finished_at__lt=old).delete()

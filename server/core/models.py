@@ -5,6 +5,7 @@ import uuid
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from .tenancy import TenantModel
 from .text import login_name
@@ -162,6 +163,18 @@ class Breach(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["name"], condition=Q(cleared_at=None), name="breach_open_once")]
+
+
+class Pulse(models.Model):
+    """When something that must keep happening last happened, and last failed. tools/backup writes here too."""
+
+    name = models.CharField(max_length=20, primary_key=True)
+    ok_at = models.DateTimeField(null=True)
+    failed_at = models.DateTimeField(null=True)
+
+
+def pulse(name: str, ok: bool = True) -> None:
+    Pulse.objects.update_or_create(name=name, defaults={"ok_at" if ok else "failed_at": timezone.now()})
 
 
 class Restoration(models.Model):

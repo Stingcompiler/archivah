@@ -35,6 +35,17 @@ workspace() {
 }
 clean() { rm -rf "${work:?}"; }
 
+# For server monitoring (manage.py watch), in the running database. finish <name> <exit code>: how this run ended, then clean up.
+mark() { # name, ok_at or failed_at
+  psql -XqtA -v ON_ERROR_STOP=1 -d "$ARCHIVAH_DB_NAME" >/dev/null -c "insert into core_pulse (name, $2) values ('$1', now())
+    on conflict (name) do update set $2 = excluded.$2" || echo "backup: monitoring was not told" >&2
+}
+finish() {
+  if [ "$2" = 0 ]; then mark "$1" ok_at; else mark "$1" failed_at; fi
+  [ -z "${work:-}" ] || clean
+  exit "$2"
+}
+
 # snapshot <id|latest>: sets id, taken_at, dump_path and media_path of one backup.
 snapshot() {
   local all

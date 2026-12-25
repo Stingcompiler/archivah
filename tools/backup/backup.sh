@@ -8,6 +8,8 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 run() {
+  trap 'finish backup $?' EXIT
+  trap 'exit 130' INT TERM
   # A copy on the same disk is lost with the disk. A mounted external disk is a choice someone makes.
   if [ "${ARCHIVAH_ENV:-}" = production ] && [[ ! "$RESTIC_REPOSITORY" =~ ^[a-z0-9]+: ]] && [ "${ARCHIVAH_BACKUP_LOCAL:-}" != 1 ]; then
     die "$RESTIC_REPOSITORY is on this machine. Use another place, or set ARCHIVAH_BACKUP_LOCAL=1 for an external disk"
@@ -20,8 +22,6 @@ run() {
   fi
   restic unlock # only locks whose process is gone
   workspace
-  trap clean EXIT
-  trap 'exit 130' INT TERM
 
   # The database first. A file is written before the row that names it, so every row in the dump has its file.
   # Not compressed here: restic compresses, and stores only what changed since yesterday.
