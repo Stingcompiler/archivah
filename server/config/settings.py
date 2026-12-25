@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -25,9 +26,14 @@ CSRF_TRUSTED_ORIGINS = [o for o in env("ARCHIVAH_ORIGINS", "http://localhost:808
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "django.contrib.postgres",
     "django.contrib.sessions",
     "rest_framework",
     "core",
+    "links",
+    "payments",
+    "documents",
+    "accounts",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -56,6 +62,19 @@ DATABASES = {
 if redis := os.environ.get("ARCHIVAH_REDIS_URL"):
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": redis}}
 
+# Celery carries "look at the jobs table now". Without a broker, jobs wait for `manage.py run_jobs`.
+CELERY_BROKER_URL = os.environ.get("ARCHIVAH_REDIS_URL", "")
+if not DEBUG and not CELERY_BROKER_URL:
+    raise ImproperlyConfigured("ARCHIVAH_REDIS_URL is required in production")
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+CELERY_TASK_ACKS_LATE = True
+CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULE = {
+    "sweep": {"task": "core.tasks.sweep", "schedule": 20.0},
+    "nightly": {"task": "core.tasks.nightly", "schedule": crontab(hour=1, minute=30)},
+}
+
 AUTH_USER_MODEL = "core.User"
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
@@ -70,13 +89,20 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["core.auth.DeviceSessionAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["core.auth.DeviceSessionAuthentication", "links.keys.KeyAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "EXCEPTION_HANDLER": "core.errors.handler",
     "NUM_PROXIES": 1,
-    "DEFAULT_THROTTLE_RATES": {"login_address": "30/min", "login_name": "10/min"},
+    "DEFAULT_THROTTLE_RATES": {
+        "login_address": "30/min",
+        "login_name": "10/min",
+        "api_key": "600/min",
+        "public_read": "60/min",
+        "public_write": "20/min",
+        "signup": "5/hour",
+    },
 }
 
 LANGUAGE_CODE = "ar"
@@ -93,6 +119,23 @@ ARCHIVAH = {
     "FILE_LINK_SECONDS": 300,
     "SYNC_BATCH_MAX": 100,
     "SYNC_PAGE": 200,
+    "LIST_PAGE": 50,
+    "INVITATION_DAYS": 7,
+    "PUBLIC_FILE_BYTES": 5 * 1024 * 1024,
+    "PUBLIC_TICKET_SECONDS": 60 * 60,
+    # Reading engines, first and optional second (A11): llama-server addresses on this machine or network.
+    # Empty means no automatic reading: people type the values.
+    "OCR_URL": os.environ.get("ARCHIVAH_OCR_URL", ""),
+    "OCR_NAME": os.environ.get("ARCHIVAH_OCR_NAME", "nuqta-0.8b"),
+    "OCR_SECOND_URL": os.environ.get("ARCHIVAH_OCR_SECOND_URL", ""),
+    "OCR_SECOND_NAME": os.environ.get("ARCHIVAH_OCR_SECOND_NAME", ""),
+    "OCR_EXTERNAL": os.environ.get("ARCHIVAH_OCR_EXTERNAL", "") == "1",  # the engine is outside this server (R6)
+    # Gate G3: self sign-up stays closed until the owner sets prices and opens it.
+    "SELF_SIGNUP": os.environ.get("ARCHIVAH_SELF_SIGNUP", "") == "1",
+    "PLATFORM_TENANT": os.environ.get("ARCHIVAH_PLATFORM_TENANT", ""),  # whose bank account receives top-ups
+    "UNIT_PRICE_MINOR": int(os.environ.get("ARCHIVAH_UNIT_PRICE_MINOR", "0")),
+    "FREE_UNITS": int(os.environ.get("ARCHIVAH_FREE_UNITS", "0")),
+    "INDIVIDUAL_KEEP_DAYS": int(os.environ.get("ARCHIVAH_INDIVIDUAL_KEEP_DAYS", "7")),
 }
 
 LOGGING = {

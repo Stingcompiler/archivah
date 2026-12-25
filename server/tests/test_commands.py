@@ -31,4 +31,4 @@ def test_add_member(db, monkeypatch):
 
 def test_check_invariants(db, capsys):
     call_command("check_invariants")
-    assert capsys.readouterr().out.count("ok") == 3
+    assert capsys.readouterr().out.count("ok") >= 8

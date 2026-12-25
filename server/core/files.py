@@ -4,6 +4,7 @@ import hashlib
 import io
 import tempfile
 import warnings
+import zipfile
 
 from django.conf import settings
 from django.core import signing
@@ -13,18 +14,23 @@ from django.db import IntegrityError, transaction
 from PIL import Image, ImageCms, ImageOps
 from rest_framework import serializers
 
-from .auth import Actor
+from .auth import FINANCE, READERS, Actor
 from .errors import ApiError
 from .journal import audit
 from .models import FileObject, Upload, UploadPart
+from .tenancy import current_tenant_id
 
 LIMITS = settings.ARCHIVAH
 _LINK = signing.TimestampSigner(salt="file-link")
+TABLE = "table"  # a bank statement or a list of payers: PDF, XLSX or CSV
+DOCUMENT = "document"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 class UploadStart(serializers.Serializer):
     size = serializers.IntegerField(min_value=1, max_value=LIMITS["UPLOAD_MAX_BYTES"])
     sha256 = serializers.RegexField(r"^[0-9a-f]{64}$")
+    purpose = serializers.ChoiceField([TABLE, DOCUMENT, ""], default="")
 
 
 def part_count(upload: Upload) -> int:
@@ -42,6 +48,8 @@ def describe(upload: Upload) -> dict:
 
 
 def start(actor: Actor, key: str, data: dict) -> tuple[Upload, bool]:
+    if data["purpose"] == TABLE and actor.role not in FINANCE:
+        raise ApiError("permission_denied", "لا تسمح صلاحيتك بهذا الفعل.", 403)
     if not 8 <= len(key) <= 100:
         raise ApiError("idempotency_key_required", "الطلب ينقصه المفتاح Idempotency-Key.")
     upload = Upload(idempotency_key=key, device=actor.device, part_size=LIMITS["UPLOAD_PART_BYTES"], **data)
@@ -89,6 +97,12 @@ def put_part(actor: Actor, upload_id, number: int, body: bytes) -> Upload:
     return upload
 
 
+def upload_by_key(actor: Actor, key) -> FileObject | None:
+    """The finished file of a capture, by the id the device gave the capture."""
+    upload = Upload.objects.select_related("file").filter(idempotency_key=str(key), device__user=actor.user).first()
+    return upload and upload.file
+
+
 def _clean_image(source) -> tuple[bytes, str]:
     """Re-encode: drops location and every other metadata, and anything hidden in the file."""
     with warnings.catch_warnings():
@@ -118,6 +132,48 @@ def _clean_image(source) -> tuple[bytes, str]:
         return out.getvalue(), "image/jpeg"
 
 
+def _table_kind(content: bytes) -> str:
+    """Which table file this is, from what is inside it and not from its name."""
+    if content[:4] == b"PK\x03\x04":
+        with zipfile.ZipFile(io.BytesIO(content)) as inside:
+            if "xl/workbook.xml" not in inside.namelist():
+                raise ValueError("not a workbook")
+            if sum(i.file_size for i in inside.infolist()) > 200 * 1024 * 1024:
+                raise ValueError("too large when opened")
+        return XLSX
+    if b"\0" in content or not content.strip():
+        raise ValueError("not text")
+    return "text/csv"
+
+
+def prepare(content: bytes, purpose: str) -> tuple[bytes, str]:
+    """The bytes to keep and their type. Raises ApiError for a file that is not what it should be."""
+    try:
+        if content[:5] == b"%PDF-":  # kept byte for byte
+            return content, "application/pdf"
+        if purpose == TABLE:
+            return content, _table_kind(content)
+        return _clean_image(io.BytesIO(content))
+    except Exception as why:  # Pillow raises many types on a damaged or hostile file
+        wanted = "كشفاً بصيغة PDF أو Excel أو CSV" if purpose == TABLE else "صورة أو PDF صالحاً"
+        raise ApiError("unreadable_file", f"الملف ليس {wanted}.", 422) from why
+
+
+def store(content: bytes, kind: str, *, purpose: str = "", source_sha256: str = "", user=None) -> FileObject:
+    mark = hashlib.sha256(content).hexdigest()
+    stored = FileObject(content_type=kind, size=len(content), sha256=mark, source_sha256=source_sha256 or mark,
+                        purpose=purpose, created_by=user)  # fmt: skip
+    stored.storage_key = f"{current_tenant_id()}/files/{stored.id}"
+    default_storage.save(stored.storage_key, ContentFile(content))
+    stored.save()
+    return stored
+
+
+def read(stored: FileObject) -> bytes:
+    with default_storage.open(stored.storage_key) as content:
+        return content.read()
+
+
 def complete(actor: Actor, upload_id) -> Upload:
     with transaction.atomic():
         upload = _own(actor, upload_id, lock=True)
@@ -136,25 +192,8 @@ def complete(actor: Actor, upload_id) -> Upload:
             if mark.hexdigest() != upload.sha256:
                 raise ApiError("checksum_mismatch", "وصل الملف ناقصاً أو تالفاً. أعد رفعه.", 422)
             whole.seek(0)
-            head = whole.read(5)
-            whole.seek(0)
-            if head == b"%PDF-":  # kept byte for byte
-                content, kind = whole.read(), "application/pdf"
-            else:
-                try:
-                    content, kind = _clean_image(whole)
-                except Exception as why:  # Pillow raises many types on a damaged or hostile file
-                    raise ApiError("unreadable_file", "الملف ليس صورة أو PDF صالحاً.", 422) from why
-        stored = FileObject(
-            content_type=kind,
-            size=len(content),
-            sha256=hashlib.sha256(content).hexdigest(),
-            source_sha256=upload.sha256,
-            created_by=actor.user,
-        )
-        stored.storage_key = f"{upload.tenant_id}/files/{stored.id}"
-        default_storage.save(stored.storage_key, ContentFile(content))
-        stored.save()
+            content, kind = prepare(whole.read(), upload.purpose)
+        stored = store(content, kind, purpose=upload.purpose, source_sha256=upload.sha256, user=actor.user)
         upload.file = stored
         upload.save(update_fields=["file"])
         audit("file.stored", stored, actor=actor, version=1)
@@ -167,9 +206,15 @@ def _drop_parts(upload: Upload, total: int) -> None:
         default_storage.delete(_part_key(upload, number))
 
 
-def link(file_id) -> str:
+def visible(actor: Actor, stored: FileObject) -> bool:
+    if stored.purpose == TABLE:
+        return actor.role in FINANCE
+    return actor.role in READERS or stored.purpose == DOCUMENT or stored.created_by_id == actor.user.id
+
+
+def link(actor: Actor, file_id) -> str:
     stored = FileObject.objects.filter(id=file_id).first()
-    if stored is None:
+    if stored is None or not visible(actor, stored):
         raise ApiError("not_found", "العنصر غير موجود.", 404)
     return _LINK.sign(str(stored.id))
 

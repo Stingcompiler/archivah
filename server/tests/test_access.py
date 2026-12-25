@@ -4,15 +4,14 @@ import logging
 import uuid
 
 import pytest
-from django.urls import get_resolver
 from rest_framework.test import APIClient
 
 from config.logs import SafeFormatter
 from core.models import Membership, Note, Role
-from core.tenant_view import TenantView
 
 from .conftest import PASSWORD, op
 from .test_files import store
+from .test_isolation import CORE, tenant_endpoints
 
 API = "/api/v1"
 
@@ -96,13 +95,8 @@ def test_a_removed_member_or_closed_tenant_stops_at_once(sign_in):
         assert client.get(f"{API}/sync/pull?scope=notes").status_code == 401
 
 
-def tenant_endpoints():
-    patterns = get_resolver().url_patterns[0].url_patterns
-    return {str(p.pattern) for p in patterns if issubclass(p.callback.cls, TenantView)}
-
-
 def test_every_endpoint_is_isolated(sign_in):
-    """One line per endpoint. A new endpoint without one fails the last assertion."""
+    """The shared core. The units are in test_isolation.py, which also finds any endpoint nobody covered."""
     a, b = sign_in("a"), sign_in("b", "omar")
     create = op("note.create", body="secret of a")
     a.push(create)
@@ -132,7 +126,7 @@ def test_every_endpoint_is_isolated(sign_in):
         "uploads/<uuid:upload_id>/complete": lambda: b.post(f"{API}/uploads/{upload}/complete").status_code == 404,
         "files/<uuid:file_id>/link": lambda: b.get(f"{API}/files/{stored}/link").status_code == 404,
     }
-    assert set(checks) == tenant_endpoints()
+    assert set(checks) == CORE and CORE <= set(tenant_endpoints())
     for name, isolated in checks.items():
         assert isolated(), name
     assert Note.unscoped.get().body == "secret of a"

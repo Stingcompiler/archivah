@@ -1,4 +1,4 @@
-"""The shared core (ARCHITECTURE 6.1), only the tables phase 1 uses."""
+"""The shared core (ARCHITECTURE 6.1)."""
 
 import uuid
 
@@ -13,8 +13,13 @@ from .text import login_name
 class Tenant(models.Model):
     """An organisation, or one person's account (D16)."""
 
+    class Kind(models.TextChoices):
+        ORGANISATION = "organisation"
+        INDIVIDUAL = "individual"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid7, editable=False)
     name = models.CharField(max_length=200)
+    kind = models.CharField(max_length=20, choices=Kind, default=Kind.ORGANISATION)
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -48,7 +53,7 @@ class User(AbstractBaseUser):
 
 
 class Role(models.TextChoices):
-    """WORK_ORDER 6.9. The API client is a key, not a user, and comes in phase 4."""
+    """WORK_ORDER 6.9. The API client is a key, not a user: see auth.API."""
 
     ADMIN = "admin"
     FINANCE = "finance"
@@ -97,6 +102,89 @@ class FeatureGrant(TenantModel):
 def has_feature(tenant_id, key: str) -> bool:
     """The one place that decides what a tenant has (D9, D10)."""
     return FeatureGrant.unscoped.filter(tenant_id=tenant_id, key=key).exists()
+
+
+class TenantSettings(TenantModel):
+    """What an admin decides for the organisation. Safe values until then."""
+
+    auto_confirm = models.BooleanField(default=False)  # WORK_ORDER 6.4: a person confirms until accuracy is proven
+    match_window_days = models.PositiveSmallIntegerField(default=2)
+    unclaimed_after_days = models.PositiveSmallIntegerField(default=7)
+    external_processing = models.BooleanField(default=False)  # R6
+    lease_hours = models.PositiveSmallIntegerField(default=24)  # Q9
+    page_slug = models.CharField(max_length=60, null=True, unique=True)  # noqa: DJ001  (null keeps it unique)
+    page_open = models.BooleanField(default=False)
+    page_note = models.CharField(max_length=300, blank=True)
+    setup_done_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant"], name="settings_once")]
+
+
+def tenant_settings() -> TenantSettings:
+    """Of the current tenant. Unsaved defaults when nothing was chosen yet."""
+    return TenantSettings.objects.first() or TenantSettings()
+
+
+class Invitation(TenantModel):
+    """A one-time link with which a new member chooses their own password."""
+
+    login = models.CharField(max_length=254)
+    name = models.CharField(max_length=200)
+    role = models.CharField(max_length=20, choices=Role)
+    token_hash = models.CharField(max_length=64, unique=True)
+    invited_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True)
+
+
+class IdempotentCall(TenantModel):
+    """The answer to a create request, so that asking again gives the same one."""
+
+    key = models.CharField(max_length=100)
+    digest = models.CharField(max_length=64)
+    status = models.PositiveSmallIntegerField(default=0)
+    body = models.JSONField(default=dict)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tenant", "key"], name="idempotent_once")]
+
+
+class Breach(models.Model):
+    """An invariant found broken. While one is open nobody can confirm a payment (WORK_ORDER 10)."""
+
+    name = models.CharField(max_length=10)
+    found = models.PositiveIntegerField()
+    at = models.DateTimeField(auto_now_add=True)
+    cleared_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["name"], condition=Q(cleared_at=None), name="breach_open_once")]
+
+
+class Job(TenantModel):
+    """Work for later. This table is the truth; the queue only says "look now"."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting"
+        RUNNING = "running"
+        DONE = "done"
+        FAILED = "failed"  # stays here until someone looks at it
+
+    kind = models.CharField(max_length=60)
+    entity_id = models.UUIDField()
+    status = models.CharField(max_length=20, choices=Status, default=Status.WAITING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    run_at = models.DateTimeField()
+    locked_until = models.DateTimeField(null=True)
+    error = models.CharField(max_length=200, blank=True)  # a code or an exception's name, never its text (R5)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "run_at"])]
 
 
 class AuditEntry(TenantModel):
@@ -190,11 +278,12 @@ class Note(TenantModel):
 
 class FileObject(TenantModel):
     storage_key = models.CharField(max_length=200, unique=True)
-    content_type = models.CharField(max_length=60)
+    content_type = models.CharField(max_length=100)
     size = models.BigIntegerField()
     sha256 = models.CharField(max_length=64)  # of what is stored
     source_sha256 = models.CharField(max_length=64)  # of what the device sent
-    created_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    purpose = models.CharField(max_length=20, blank=True)  # "table": a statement or a list, for finance only
+    created_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 
 
@@ -205,6 +294,7 @@ class Upload(TenantModel):
     size = models.BigIntegerField()
     sha256 = models.CharField(max_length=64)
     part_size = models.PositiveIntegerField()
+    purpose = models.CharField(max_length=20, blank=True)
     device = models.ForeignKey(Device, on_delete=models.PROTECT, related_name="+")
     file = models.OneToOneField(FileObject, on_delete=models.PROTECT, null=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)

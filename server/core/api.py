@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from . import files, sync
 from .auth import SESSION_DEVICE, WRITERS, OptionalAuthentication, actor_for
 from .errors import ApiError
+from .invariants import halted
 from .journal import audit
 from .models import Device, FeatureGrant, Membership, Role
 from .tenancy import tenant_context
@@ -65,11 +66,12 @@ def describe_session(request, actor) -> dict:
         "signed_in": True,
         "csrf_token": get_token(request),
         "user": {"id": str(actor.user.id), "name": actor.user.name},
-        "tenant": {"id": str(actor.tenant.id), "name": actor.tenant.name},
+        "tenant": {"id": str(actor.tenant.id), "name": actor.tenant.name, "kind": actor.tenant.kind},
         "device_id": str(actor.device.id),
         "role": actor.role,
         "can_write": actor.role in WRITERS,
         "features": sorted(features),
+        "halted": halted(),
     }
 
 
@@ -237,7 +239,10 @@ class UploadComplete(TenantView):
 class FileLink(TenantView):
     def get(self, request, file_id):
         return Response(
-            {"url": f"/api/v1/files/raw/{files.link(file_id)}", "expires_in": files.LIMITS["FILE_LINK_SECONDS"]}
+            {
+                "url": f"/api/v1/files/raw/{files.link(self.actor, file_id)}",
+                "expires_in": files.LIMITS["FILE_LINK_SECONDS"],
+            }
         )
 
 

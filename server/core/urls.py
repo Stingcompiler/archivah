@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import api, notes  # noqa: F401  (notes registers its sync operations)
+from . import api, members, notes  # noqa: F401  (notes registers its sync operations)
 
 urlpatterns = [
     path("health", api.Health.as_view()),
@@ -15,4 +15,9 @@ urlpatterns = [
     path("uploads/<uuid:upload_id>/complete", api.UploadComplete.as_view()),
     path("files/<uuid:file_id>/link", api.FileLink.as_view()),
     path("files/raw/<str:token>", api.FileRaw.as_view()),
+    path("members", members.Members.as_view()),
+    path("members/<uuid:member_id>", members.MemberChange.as_view()),
+    path("invitations/<uuid:invitation_id>/cancel", members.CancelInvitation.as_view()),
+    path("public/invitations/accept", members.Accept.as_view()),
+    path("settings", members.Settings.as_view()),
 ]
