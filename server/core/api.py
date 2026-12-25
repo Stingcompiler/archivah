@@ -129,6 +129,10 @@ class Session(APIView):
 
     def delete(self, request):
         SessionAuthentication().enforce_csrf(request)
+        if actor := request.auth:  # signing out wipes the device, so its registration ends too
+            with tenant_context(actor.tenant.id), transaction.atomic():
+                Device.objects.filter(id=actor.device.id).update(revoked_at=timezone.now())
+                audit("session.closed", actor.device, actor=actor)
         logout(request._request)
         return Response({"signed_in": False, "csrf_token": get_token(request)})
 

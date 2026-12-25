@@ -28,6 +28,8 @@ def test_session_says_who_is_signed_in(sign_in):
     assert (session["signed_in"], session["role"], session["can_write"]) == (True, "entry", True)
     assert a.delete(f"{API}/session").json()["signed_in"] is False
     assert a.get(f"{API}/sync/pull?scope=notes").status_code == 401
+    admin = sign_in(name="omar")
+    assert [d["id"] for d in admin.get(f"{API}/devices").json()["devices"]] == [admin.device_id]
 
 
 def test_bad_credentials_say_nothing_about_which_part(sign_in):
