@@ -1,0 +1,65 @@
+"""Ready-made templates (WORK_ORDER 7.2 and 8). An organisation gets its own copy and may change it."""
+
+
+def _f(key, label, type="text", words=(), **rules):
+    return {"key": key, "label": label, "type": type, "words": [label, *words], "rules": rules}
+
+
+GRADES = ["ممتاز", "جيد جداً", "جيد", "مقبول", "راسب"]
+READY = {
+    "registration": {
+        "name": "استمارة تسجيل",
+        "fields": [
+            _f("name", "الاسم", words=["اسم الطالب", "الاسم الكامل", "الاسم الرباعي"], required=True),
+            _f("national_id", "الرقم الوطني", "number", ["رقم الهوية"]),
+            _f("birth_date", "تاريخ الميلاد", "date"),
+            _f("phone", "رقم الهاتف", "number", ["الهاتف", "الجوال", "هاتف"]),
+            _f("program", "البرنامج", words=["التخصص", "القسم", "الكلية"]),
+            _f("address", "العنوان", words=["السكن", "عنوان السكن"]),
+        ],
+    },
+    "grades": {
+        "name": "كشف درجات",
+        "fields": [
+            _f("name", "اسم الطالب", words=["الاسم"], required=True),
+            _f("student_id", "الرقم الجامعي", "number", ["رقم الطالب", "رقم القيد"], required=True),
+            _f("program", "البرنامج", words=["التخصص", "الكلية", "القسم"]),
+            _f("year", "العام الدراسي", words=["السنة الدراسية"]),
+            _f("average", "المعدل", "number", ["المعدل التراكمي", "النسبة"], min="0", max="100"),
+            _f("result", "التقدير", "choice", ["التقدير العام", "النتيجة"], options=GRADES),
+        ],
+    },
+    "certificate": {
+        "name": "شهادة",
+        "fields": [
+            _f("name", "اسم صاحب الشهادة", words=["الاسم", "اسم الطالب"], required=True),
+            _f("program", "البرنامج", words=["التخصص", "الدرجة العلمية", "الكلية"], required=True),
+            _f("year", "سنة التخرج", "number", ["عام التخرج", "سنة المنح"], required=True, min="1950", max="2100"),
+            _f("grade", "التقدير", words=["التقدير العام"]),
+            _f("serial", "رقم الشهادة", words=["الرقم المتسلسل"]),
+        ],
+    },
+    "employee": {
+        "name": "ملف موظف",
+        "fields": [
+            _f("name", "اسم الموظف", words=["الاسم"], required=True),
+            _f("employee_id", "الرقم الوظيفي", "number", ["رقم الموظف"]),
+            _f("job", "الوظيفة", words=["المسمى الوظيفي"]),
+            _f("department", "القسم", words=["الإدارة"]),
+            _f("start_date", "تاريخ التعيين", "date", ["تاريخ المباشرة"]),
+            _f("phone", "رقم الهاتف", "number", ["الهاتف", "الجوال"]),
+        ],
+    },
+    "invoice": {
+        "name": "فاتورة",
+        "feature": "invoices",
+        "fields": [
+            _f("supplier", "المورّد", words=["المورد", "اسم المورد", "الشركة", "البائع"], required=True),
+            _f("number", "رقم الفاتورة", words=["فاتورة رقم"]),
+            _f("date", "التاريخ", "date", ["تاريخ الفاتورة"], required=True),
+            _f("items", "الأصناف", "items", ["البيان"], required=True),
+            _f("total", "الإجمالي", "number", ["المجموع", "الاجمالي", "المبلغ الإجمالي", "الصافي"],
+               required=True, min="0", sum_of="items"),
+        ],
+    },
+}  # fmt: skip

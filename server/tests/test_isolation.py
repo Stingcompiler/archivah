@@ -11,9 +11,12 @@ from django.urls import get_resolver
 
 from core.models import Role
 from core.tenant_view import TenantView
+from documents.models import Document, FieldValue
+from documents.ready import READY
 from payments.models import BankTransaction, ClaimReading, Payer, PaymentClaim, StatementImport
 
 from .conftest import op
+from .test_documents import photo, seen
 from .test_payments import CREDITS, ROWS, xlsx
 
 CORE = {
@@ -48,7 +51,24 @@ def world(sign_in, work):
     hook = a.ask("post", "webhooks", {"url": "https://a.example.com/x", "events": ["claim.confirmed"]}, 201)["id"]
     a.ask("post", "members", {"login": "new@example.test", "name": "سر المؤسسة الأولى", "role": "entry"}, 201)
     people = a.ask("get", "members")
+    template = a.ask("post", "templates", READY["certificate"] | {"ready": "certificate"}, 201)["id"]
+    batch = a.ask("post", "batches", {"name": "سر المؤسسة الأولى", "template_id": template}, 201)["id"]
+    _, paper = a.upload(photo(), "document")
+    document = a.push(op("document.create", batch_id=batch, captures=[paper]))[0]["entity"]["id"]
+    work()
+    read = a.ask("get", f"documents/{document}")["document"]
+    done = op(
+        "document.review", document, fields_seen=seen(read, name="سر المؤسسة الأولى"), decision="approved", note="x"
+    )
+    assert a.push(done)[0]["status"] == "applied"
+    record = read["record"]["id"]
+    token = a.ask("post", f"records/{record}/tokens", {"shown": ["name"]}, 201)["id"]
     ids = {
+        "template_id": template,
+        "batch_id": batch,
+        "document_id": document,
+        "record_id": record,
+        "token_id": token,
         "account_id": account,
         "import_id": StatementImport.unscoped.get().id,
         "claim_id": PaymentClaim.unscoped.get().id,
@@ -68,6 +88,9 @@ BODIES = {
     "accounts/<uuid:account_id>/active": {"active": False},
     "statements/<uuid:import_id>/columns": {"roles": []},
     r"^claims/(?P<claim_id>[0-9a-f-]{36})/(?P<action>confirm|reject|reverse)$": {"version": 1, "note": "x"},
+    "templates/<uuid:template_id>": {"name": "x", "fields": READY["certificate"]["fields"]},
+    "batches/<uuid:batch_id>/lease": {"count": 1},
+    "records/<uuid:record_id>/tokens": {"shown": ["name"]},
     "members/<uuid:member_id>": {"role": Role.ADMIN, "active": False},
 }
 # Creates and searches: what b sends, with a's ids in it, and the answer b must get.
@@ -75,15 +98,28 @@ CREATES = {
     "statements": lambda i: ({"account_id": i["account_id"], "file_id": i["file_id"]}, 404),
     "claims/confirm": lambda i: ({"ids": [str(i["claim_id"])]}, 200),  # answers for each one: all "not found"
     "readings": lambda i: ({"capture_id": i["capture_id"]}, 404),
+    "batches": lambda i: ({"name": "x", "template_id": i["template_id"]}, 400),
+    "documents": lambda i: ({}, 403),  # for client systems
+    "credit/topups": lambda i: ({}, 404),  # for one person's account
     "payers/import": lambda i: ({"file_id": i["file_id"]}, 400),
 }
-OWN = {"accounts", "payers", "keys", "webhooks", "members", "settings", "claims"}  # these name no other row
+# These name no other row.
+OWN = {
+    "accounts",
+    "payers",
+    "keys",
+    "webhooks",
+    "members",
+    "settings",
+    "claims",
+    "templates",
+}  # these name no other row
 
 
 def test_no_endpoint_shows_or_changes_another_organisation(world):
     a, b, ids = world
     before = {m: list(m.unscoped.filter(tenant=a.tenant).order_by("id").values())
-              for m in (BankTransaction, Payer, PaymentClaim, StatementImport)}  # fmt: skip
+              for m in (BankTransaction, Document, FieldValue, Payer, PaymentClaim, StatementImport)}  # fmt: skip
     secret = {str(i) for i in ids.values()} | {"سر المؤسسة الأولى", "777001"}
     for pattern, view in tenant_endpoints().items():
         if pattern in CORE:
@@ -93,7 +129,9 @@ def test_no_endpoint_shows_or_changes_another_organisation(world):
         has_id = path != pattern
         if hasattr(view, "get"):
             query = "?start=2020-01-01&end=2030-01-01" if pattern.startswith("reports") else ""
-            answer = b.ask("get", path + query, status=404 if has_id else 200)
+            allowed = not isinstance(view.roles, set | frozenset) or Role.ADMIN in view.roles
+            hidden = has_id or pattern == "credit"
+            answer = b.ask("get", path + query, status=404 if hidden else 200) if allowed else ""
             assert not [s for s in secret if s in str(answer)], pattern
         if hasattr(view, "post"):
             if has_id:
@@ -110,3 +148,9 @@ def test_no_endpoint_shows_or_changes_another_organisation(world):
     wrong = b.push(op("claim.create", payer_name="x", reference="12345678", amount=1, paid_on="2026-11-01",
                       account_id=ids["account_id"], capture_id=ids["capture_id"]))[0]  # fmt: skip
     assert wrong["status"] == "rejected"
+    sent = {"batch_id": ids["batch_id"], "captures": [ids["capture_id"]]}
+    late = {"decision": "rejected", "note": "x"}
+    for kind, target, data in (("document.create", None, sent), ("document.review", ids["document_id"], late)):
+        answer = b.push(op(kind, target, **data))[0]
+        assert answer["status"] == "rejected" and answer["entity"] is None
+    assert b.pull(f"batch:{ids['batch_id']}")["changes"] == []

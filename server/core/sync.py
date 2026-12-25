@@ -166,12 +166,15 @@ def push(actor: Actor, ops: list) -> list[dict]:
 
 
 def pull(actor: Actor, scope: str, since: int) -> dict:
-    if scope not in registry.scopes:
+    name, _, rest = scope.partition(":")
+    if scope in registry.scopes:
+        wanted = registry.scopes[scope](actor)
+    elif f"{name}:*" in registry.scopes:  # one of many, such as batch:<id>
+        wanted = registry.scopes[f"{name}:*"](actor, rest)
+    else:
         raise ApiError("unknown_scope", "نطاق المزامنة غير معروف.")
     size = settings.ARCHIVAH["SYNC_PAGE"]
-    rows = list(
-        ChangeLog.objects.filter(scope=registry.scopes[scope](actor), seq__gt=since).order_by("seq")[: size + 1]
-    )
+    rows = list(ChangeLog.objects.filter(scope=wanted, seq__gt=since).order_by("seq")[: size + 1])
     page = rows[:size]
     changes, seen = [], set()
     for row in reversed(page):  # the latest mention of each entity is enough
