@@ -1,5 +1,8 @@
 # بيانات حقيقية وعيّنات: لا تدخل git أبداً (D13, R5, R16)
-/samples/
+/samples/*
+/samples/private/
+# قائمة ملفات العيّنة العامة فقط (س4)
+!/samples/MANIFEST.json
 
 # حزمة التسليم الأصلية: محتواها مفكوك في docs/ و design/ و brand/
 /archivah-kit.zip

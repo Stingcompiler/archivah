@@ -1,0 +1,1718 @@
+{
+  "seed": 20261225,
+  "licenses": {
+    "long": "CC BY 4.0 (arXiv 2612.03484)",
+    "kaggle": "CC0 1.0 (public domain)",
+    "misraj": "Apache-2.0 (dataset card)",
+    "muharaf": "CC BY-NC-SA, non-commercial: internal measurement only (R16)"
+  },
+  "failed": {},
+  "files": [
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00512.jpeg",
+      "reference": null,
+      "file": "public/kaggle/invoice-01.jpg",
+      "original_size": [
+        635,
+        1280
+      ],
+      "size": [
+        635,
+        1280
+      ],
+      "sha256_source": "8bf62b5357245bc8ab583d89c1d61f1b93c1b3288d07e642fe0f7e6f0c77358d",
+      "sha256": "8d5dfbbede7dac4519c845fa9ee22ef798f81dcdb50e16e7f158fabf705f291a"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/0080.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-02.jpg",
+      "original_size": [
+        3024,
+        4032
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "cf42b40fc31388fe84c93f67f49352923bfedef78b42f0e315de06da711814e5",
+      "sha256": "ffccdb459c086e1559f959475718b0ec1be1d5afb5dc6a3cc6a9ad039d378385"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/0084.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-03.jpg",
+      "original_size": [
+        3024,
+        4032
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "44935bbc4903a859872b5dce6490bf073635f45fc62e2f8424b0eb317c19b588",
+      "sha256": "5483b6cdc159c10f10f376d5280d9861f8d58a5929d6fa44c44682ba3da153cf"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00124.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-04.jpg",
+      "original_size": [
+        720,
+        960
+      ],
+      "size": [
+        720,
+        960
+      ],
+      "sha256_source": "54e41fca8004ccaefcb3b0b91f972f6c2cdb3f5824b9771062a60a5e435a50fb",
+      "sha256": "25e03f353a7f2c90bbeded7ec0b7acbc102872e3e20e7c518c4444d1340ec4c1"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00774.jpeg",
+      "reference": null,
+      "file": "public/kaggle/invoice-05.jpg",
+      "original_size": [
+        696,
+        391
+      ],
+      "size": [
+        696,
+        391
+      ],
+      "sha256_source": "0093ef526b809fb530bbf34cd2915c1b8170778ef9ca99d6a823edd502091e1f",
+      "sha256": "b3727ca8a6aa786fd1a0bde1d1ae770cd9669d2d400942c4eb87cb49a49609bc"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00487.jpeg",
+      "reference": null,
+      "file": "public/kaggle/invoice-06.jpg",
+      "original_size": [
+        719,
+        1280
+      ],
+      "size": [
+        719,
+        1280
+      ],
+      "sha256_source": "195fc59c4aa7b1dfe48a37de303ea141e490a285d039e0e21ae948c1358d2531",
+      "sha256": "d07b10f984808aa6519a2edb12debcb78d72d01adb6d6bad6be50e6fc6b92584"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00168.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-07.jpg",
+      "original_size": [
+        864,
+        1152
+      ],
+      "size": [
+        864,
+        1152
+      ],
+      "sha256_source": "780d5febb2e05383203a8c2208657134c363fb22925efbf9c9094c13aacd2e4c",
+      "sha256": "0dce6bd409ef63a2ddcb7af17762010074ff5ec666ada5a16bac49880191b528"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/0044.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-08.jpg",
+      "original_size": [
+        960,
+        1280
+      ],
+      "size": [
+        960,
+        1280
+      ],
+      "sha256_source": "411c8f566135800d3cf44d2e78c508fbcd53aaca03c53d6665cfe41ec32c923e",
+      "sha256": "5ae4e5824a446f71eb6b77c987c5be8d3641a33fe4068a399abf45268d20fd14"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00660.jpeg",
+      "reference": null,
+      "file": "public/kaggle/invoice-09.jpg",
+      "original_size": [
+        899,
+        1599
+      ],
+      "size": [
+        899,
+        1599
+      ],
+      "sha256_source": "6d78f25e61fc355bd5eae8a9d0e758a8782afb54a034d2579087f5c6a43de15c",
+      "sha256": "2c68456001537dcd0c18831c36b45322324154517c35318dceae2b757773c727"
+    },
+    {
+      "source": "kaggle",
+      "kind": "invoice",
+      "origin": "Documents/Documents/Invoice/img/00574.jpg",
+      "reference": null,
+      "file": "public/kaggle/invoice-10.jpg",
+      "original_size": [
+        2782,
+        3710
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "d997216e396e005cbd212d48fcbbe6a742ef039396b4a7336914ae2be10bc2c3",
+      "sha256": "96030aeb94b7ada01bf2976a03c16feb45e8729505f0ff878a8de06a39ed4b3e"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00608.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-01.jpg",
+      "original_size": [
+        3840,
+        2160
+      ],
+      "size": [
+        2200,
+        1238
+      ],
+      "sha256_source": "e26369256e18fde0829e5338b145ac5fb96698dcb80c99844caa213e16541184",
+      "sha256": "680e3e5e6ae35c79662f02ab70bca0c6d48ff899ab77867cb5a37b43c7b18d27"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00435.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-02.jpg",
+      "original_size": [
+        1789,
+        1387
+      ],
+      "size": [
+        1789,
+        1387
+      ],
+      "sha256_source": "51603319497ffb44735dc5887b9cafe50911600256a68d51d7c985a4ac2dd1d8",
+      "sha256": "c4424732263c304862e5c51e4f1fff0e11ad71c23a5799a5a901b7a4cbdd00b0"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00454.jpeg",
+      "reference": null,
+      "file": "public/kaggle/receipt-03.jpg",
+      "original_size": [
+        1200,
+        1600
+      ],
+      "size": [
+        1200,
+        1600
+      ],
+      "sha256_source": "7996e381ffd6aebb920d3413796ff2ca3933452aebf497fb248dea662b1096f6",
+      "sha256": "566bec96da25c00f36a2f9fbe4202b21e026303d29421c1e496a6fedb4302dc7"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00701.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-04.jpg",
+      "original_size": [
+        540,
+        960
+      ],
+      "size": [
+        540,
+        960
+      ],
+      "sha256_source": "b7de55828842aab1c88acb7f408dc1bd6928a36187b0116ed9be216fe2309409",
+      "sha256": "f094c41462c87f8ed84e88cacabfa6eedb53dc4efba314350ef51f809c56b044"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/0021.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-05.jpg",
+      "original_size": [
+        720,
+        1280
+      ],
+      "size": [
+        720,
+        1280
+      ],
+      "sha256_source": "945ac74271cfca2ce4616047ce6572b3a15c7c1b0b0769e72741b7d908aa7614",
+      "sha256": "386541c85b05e7f81b8a79932ae2a0a8828060c4ac7fd16ad168216c372e775a"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00653.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-06.jpg",
+      "original_size": [
+        1200,
+        1600
+      ],
+      "size": [
+        1200,
+        1600
+      ],
+      "sha256_source": "5987fb7a1d0fe7627f11e54e2bea417f5b9af1bddd5b5d9adfa01fb69999a933",
+      "sha256": "eb44740bd78bfdf63e15be45a76b25901ce688e8a5a3ba1126d3caf9b6db0632"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00676.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-07.jpg",
+      "original_size": [
+        768,
+        1024
+      ],
+      "size": [
+        768,
+        1024
+      ],
+      "sha256_source": "ec4a4dd04f986f8decc43d31e05d71738432ee8236e1c6e834a86886aa0a7b35",
+      "sha256": "ddc937c804cf696dc82596175074f8035a498147713252486f4a291d15b0fe1e"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00795.jpeg",
+      "reference": null,
+      "file": "public/kaggle/receipt-08.jpg",
+      "original_size": [
+        576,
+        774
+      ],
+      "size": [
+        576,
+        774
+      ],
+      "sha256_source": "83913daef3a9be55a384513c63feef247fb0b19582ed884d6d35b810d5f03272",
+      "sha256": "6c7e79084bcdf077a0dae8865b1ea5337bfbf320087198e3b18ea52147e93033"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00464.jpeg",
+      "reference": null,
+      "file": "public/kaggle/receipt-09.jpg",
+      "original_size": [
+        1600,
+        1200
+      ],
+      "size": [
+        1600,
+        1200
+      ],
+      "sha256_source": "c49664840b5fdf85dbafaf42b981c2f3c105a30a59f059951eafadc98476f968",
+      "sha256": "f2d67129b7aea42f3c91fac9bac6b7152b2f571cc23635134d0e68c30a14c1b2"
+    },
+    {
+      "source": "kaggle",
+      "kind": "receipt",
+      "origin": "Documents/Documents/Receipt/img/00129.jpg",
+      "reference": null,
+      "file": "public/kaggle/receipt-10.jpg",
+      "original_size": [
+        756,
+        1008
+      ],
+      "size": [
+        756,
+        1008
+      ],
+      "sha256_source": "491ae06ab75cb09f6cd78c816a33541eadb3a6c549b6c0ddabebd71a0e8ab24a",
+      "sha256": "5e362b454a46ebb4c90f64605beaa30d8a9aaf2c35eb8c295d2d5cb7aa53dbd5"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00427.jpeg",
+      "reference": null,
+      "file": "public/kaggle/official-01.jpg",
+      "original_size": [
+        465,
+        1008
+      ],
+      "size": [
+        465,
+        1008
+      ],
+      "sha256_source": "1d38aa132eec7f385d4f0a39d80faecc0692784b06ca8df956e9571d1e36d68c",
+      "sha256": "80c9a3c4da56d9791308d2a8357d1ed9c85039f6fd284a4dad22e24b8229f873"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00605.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-02.jpg",
+      "original_size": [
+        719,
+        841
+      ],
+      "size": [
+        719,
+        841
+      ],
+      "sha256_source": "ca30f5d887fbb64e098c381bbf81547aced00947ec50164340de80aca0583d1d",
+      "sha256": "172bc46955055768d103a76c3dd38bc1c627f6e9e1e64f18c9200839d5e7eb9c"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00429.jpeg",
+      "reference": null,
+      "file": "public/kaggle/official-03.jpg",
+      "original_size": [
+        1280,
+        784
+      ],
+      "size": [
+        1280,
+        784
+      ],
+      "sha256_source": "cc5e252787859cea89238e3493ba83811776ce8d798a317df95df89701ba62f1",
+      "sha256": "13505cd3055a2b1f0ae011f5a92f47cbad669687f19bd7829bec394ac81fe72c"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00457.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-04.jpg",
+      "original_size": [
+        1080,
+        810
+      ],
+      "size": [
+        1080,
+        810
+      ],
+      "sha256_source": "72b30788b023dc5d9a18f16ca67eb3dd18d7a15988a0a2c4dec14a209143e1ff",
+      "sha256": "bb5fe0c9cda78230d641196ae0926e589f7e25c745e0cc030d0806e4cca76acd"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00464.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-05.jpg",
+      "original_size": [
+        1080,
+        810
+      ],
+      "size": [
+        1080,
+        810
+      ],
+      "sha256_source": "e10b6e67d82a51c319a3149d36a7783d4d6560723d12356195c96288285ecbb6",
+      "sha256": "d8070e851b13281944bd5cca9b3226a02dbd227a475a529135074389a0be6f44"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00777.png",
+      "reference": null,
+      "file": "public/kaggle/official-06.jpg",
+      "original_size": [
+        1915,
+        1080
+      ],
+      "size": [
+        1915,
+        1080
+      ],
+      "sha256_source": "16926c27c2bf009afce64e39f00cd939e2024c073b7e211a52c9208b97ab4d2d",
+      "sha256": "43b40a392d0f4bd292e626a381af559332a8c2501738d166d87ff866a23f50b5"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00790.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-07.jpg",
+      "original_size": [
+        3000,
+        4000
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "0217659ae1c6e5763cb6fec64d735c1c5733abb1cae39d68fc9d08d2a195cbc5",
+      "sha256": "a7e97b4251744088da780f14dfbd1d80da1c0f7449c04a6549b99c2a034c039f"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00513.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-08.jpg",
+      "original_size": [
+        608,
+        1080
+      ],
+      "size": [
+        608,
+        1080
+      ],
+      "sha256_source": "79281471afeab9a278dcd777010cdfad5ae81f39ce0e75f9b4098bcd3abb451a",
+      "sha256": "30cb0fc7faf2318d83e32015d8ec4fb2c881e93fc7a1572d3d87c15753f00e7a"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00436.jpeg",
+      "reference": null,
+      "file": "public/kaggle/official-09.jpg",
+      "original_size": [
+        1280,
+        960
+      ],
+      "size": [
+        1280,
+        960
+      ],
+      "sha256_source": "4ee0ed29a3c4e6dfb8af8f575544319b6b06fd70b329d4628a2060978a811047",
+      "sha256": "905167c26a004b98da9c812a293e06731a9e727c6b20e6c3fe2a5f9a047bff87"
+    },
+    {
+      "source": "kaggle",
+      "kind": "official",
+      "origin": "Documents/Documents/Official document/img/00610.jpg",
+      "reference": null,
+      "file": "public/kaggle/official-10.jpg",
+      "original_size": [
+        576,
+        1280
+      ],
+      "size": [
+        576,
+        1280
+      ],
+      "sha256_source": "16e4bcb0f47d8758c01b9c7de4d9d52980e5a2ba65ebf66cd225c3fd17c20fd5",
+      "sha256": "b127fcfd60e1ba51f5b5880209a1dbf3d68d1838bdd169785a46103fa9e33c6f"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00558.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-01.jpg",
+      "original_size": [
+        2632,
+        3510
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "e6f90a12425656e7c28652c09bc23c58b6a42a6e75c934dc88a27cb9cf02b641",
+      "sha256": "c0645e9e58bcb6e4d100bc2b3001c3a218ada120b3fec377f0dd44434b236b49"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/0029.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-02.jpg",
+      "original_size": [
+        3000,
+        4000
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "df44d7f127250d50ca511e5444519a74907b51dcef5f0f1543b4d3484c91485b",
+      "sha256": "5350e713e2be7866236cd514074f7f1d2ba475e9bdacbfdc29c3a50847deef2a"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/005.png",
+      "reference": null,
+      "file": "public/kaggle/form-03.jpg",
+      "original_size": [
+        952,
+        1269
+      ],
+      "size": [
+        952,
+        1269
+      ],
+      "sha256_source": "caeaf005f30b217ffc0236f0e11585413b39f45a98e54a957c66da513dbd8f0b",
+      "sha256": "387771b6e7f21f6dd2ee0585f489276474724f1ac7cf3040d28d058419991bfb"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00834.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-04.jpg",
+      "original_size": [
+        3456,
+        4608
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "377cf32191f0b08f570c9a9772c0c3407871e2801b4313a5093fc9505a9213f1",
+      "sha256": "454842db0cb8199c1bfcb8940cb85d4b457fc898678cee549198edf7aa426e72"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00423.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-05.jpg",
+      "original_size": [
+        3024,
+        4032
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "f3014df25a789f16db1f20dfbfb51b141bafa14447327b857e8d5490ad8009fc",
+      "sha256": "1cf0b787826eaec9d326badeded1091587733d883eef503bda7f5fb8b3a2ab96"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00390.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-06.jpg",
+      "original_size": [
+        2608,
+        4624
+      ],
+      "size": [
+        1241,
+        2200
+      ],
+      "sha256_source": "a0f865b4148ccdcbe5b6fd6ecc7b22d7578e547349f5503197c73fc2b5de55e8",
+      "sha256": "cc31a0ee4403f44c2ef96e20e0d233f6c68281a807086b39e172f8b69c004124"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00622.jpeg",
+      "reference": null,
+      "file": "public/kaggle/form-07.jpg",
+      "original_size": [
+        1145,
+        1280
+      ],
+      "size": [
+        1145,
+        1280
+      ],
+      "sha256_source": "8289722d2259e04e96406d5d7f50bbcb39ce9a60ac74a6b6a242f34625049fd3",
+      "sha256": "98e5434e7db4637e98c600ee4f22e5bb6ce97d5080d12e1cbdc761b600be218f"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00151.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-08.jpg",
+      "original_size": [
+        810,
+        1080
+      ],
+      "size": [
+        810,
+        1080
+      ],
+      "sha256_source": "d16efef45f5c32ea11d5cc289a20f1f1b25eed87ff3805fab9458674aee47b0d",
+      "sha256": "39f0cb84a519e734a0541b54071040d0ce07d67c0cc0211525961a8ac37849e7"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00752.jpg",
+      "reference": null,
+      "file": "public/kaggle/form-09.jpg",
+      "original_size": [
+        1511,
+        2015
+      ],
+      "size": [
+        1511,
+        2015
+      ],
+      "sha256_source": "c4ef800f6520693a5079c6145c98f3765cdffc647acedbe4b355614d1e0f99be",
+      "sha256": "7ab61ad2184fc12a2b4faf3da2fd012392833acba051c1e371e2ed8d6228410b"
+    },
+    {
+      "source": "kaggle",
+      "kind": "form",
+      "origin": "Documents/Documents/Administrative form/img/00176.jpeg",
+      "reference": null,
+      "file": "public/kaggle/form-10.jpg",
+      "original_size": [
+        810,
+        1080
+      ],
+      "size": [
+        810,
+        1080
+      ],
+      "sha256_source": "b7775d00df3185365c6c0751fd4fd6f67a02ebb49569ce8b4151d5c590af2887",
+      "sha256": "aeb20bc7019449cc403a6a3473cb681b797f37cafacb4da3b74143caed17de97"
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "2732b682-02a4-4ad2-bb38-837d19a29670",
+      "reference": "public/misraj/page-01.md",
+      "file": "public/misraj/page-01.jpg",
+      "original_size": [
+        1236,
+        1600
+      ],
+      "size": [
+        1236,
+        1600
+      ],
+      "sha256_source": "d446f88d7affdc277e54bc11bfe56cfc3e0c3018ebf2690ad21b63ff9bcde443",
+      "sha256": "3c3d849c764540069299e50802d5c97e23938fd4805832b1c595970f75aa48f8",
+      "degraded": {
+        "file": "public/misraj-degraded/page-01.jpg",
+        "size": [
+          866,
+          1100
+        ],
+        "angle": 2.15,
+        "sha256": "56b3ff3a61c70a1bbbb993c09c9c46613b928b5e7e38672042f904f3c6310fad"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "bfa46c23-303b-4092-80e1-3c43d08ad2bf",
+      "reference": "public/misraj/page-02.md",
+      "file": "public/misraj/page-02.jpg",
+      "original_size": [
+        1650,
+        1275
+      ],
+      "size": [
+        1650,
+        1275
+      ],
+      "sha256_source": "840451753ccca7abdc62559bc10a9af6484f10f3c3f4d71a0a2e3d2ac8bace4b",
+      "sha256": "bef43217c93839c09d42474beee6c166fd9b00bba3ff301a0015bef6c51b3b4c",
+      "degraded": {
+        "file": "public/misraj-degraded/page-02.jpg",
+        "size": [
+          1100,
+          868
+        ],
+        "angle": -2.47,
+        "sha256": "aeb9bfc39e16ad64d322434ffcb9602e3c8a9f6a8afa58c2b515e5c658373338"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "2eabb0c1-e53c-44ff-a2e4-3170ecb15044",
+      "reference": "public/misraj/page-03.md",
+      "file": "public/misraj/page-03.jpg",
+      "original_size": [
+        1072,
+        1512
+      ],
+      "size": [
+        1072,
+        1512
+      ],
+      "sha256_source": "fefdf23beb75f53643f1350cb649c0c2ae5fa9034f2c7a971eeab079cef3d465",
+      "sha256": "6ab761f8cf0497ea84365d11f53fc945244b330f97f7f7430b54581dcf8d263b",
+      "degraded": {
+        "file": "public/misraj-degraded/page-03.jpg",
+        "size": [
+          801,
+          1100
+        ],
+        "angle": -2.27,
+        "sha256": "841f1a07de2809923c6943d32d621e88f69b492dfa19e09d4fa121f0c96333bd"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "6789c428-5cc6-403f-ac36-3832345a3d04",
+      "reference": "public/misraj/page-04.md",
+      "file": "public/misraj/page-04.jpg",
+      "original_size": [
+        1040,
+        1477
+      ],
+      "size": [
+        1040,
+        1477
+      ],
+      "sha256_source": "382c443a5a8b84f90bf62566aa8dadc4ecb525415588f0eb1f665694b2e4703a",
+      "sha256": "a8077601ec65e368e2f191e63de3e7b9c6d5761ac856a1b74d0cc8f186923b87",
+      "degraded": {
+        "file": "public/misraj-degraded/page-04.jpg",
+        "size": [
+          794,
+          1100
+        ],
+        "angle": -2.1,
+        "sha256": "f7b4eb69d9d442d23eb42caefd410cb03fd38645882dd01be9929781719b74f2"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "a9f54667-bdba-4d64-92e8-5c87944b2328",
+      "reference": "public/misraj/page-05.md",
+      "file": "public/misraj/page-05.jpg",
+      "original_size": [
+        588,
+        761
+      ],
+      "size": [
+        588,
+        761
+      ],
+      "sha256_source": "0e68407daefc353ac45ee5d86844a80965d0e61234e07fbf0b50fa708d5136ac",
+      "sha256": "3ec4d2a28a8c28efd0e8a7b78faeae21b82ae210ed6bca23c89cfaeb6a17ae7c",
+      "degraded": {
+        "file": "public/misraj-degraded/page-05.jpg",
+        "size": [
+          620,
+          785
+        ],
+        "angle": -2.34,
+        "sha256": "c20e0c218ffea7d7c3914ad09abfe3fabd11e7cd49809ac95e3f6261c6a61fae"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "c5383167-6268-4bcf-996b-b79210fd9c4e",
+      "reference": "public/misraj/page-06.md",
+      "file": "public/misraj/page-06.jpg",
+      "original_size": [
+        1600,
+        2263
+      ],
+      "size": [
+        1555,
+        2200
+      ],
+      "sha256_source": "d26699c1cd6021d177f0546e2061ec675888c4d547986ec9ec917c95cc23e2cf",
+      "sha256": "17d3eae517df1f5898cada6d5316b8f24a878f60606ace5bb3f242a5df3243f9",
+      "degraded": {
+        "file": "public/misraj-degraded/page-06.jpg",
+        "size": [
+          808,
+          1100
+        ],
+        "angle": -3.39,
+        "sha256": "e8040fc63f2e3b0ef3c31ae4e0bd5f0b07242c937ee44c1c5ec396a97c47c4ea"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "7ef32ee8-ff38-450a-b23e-d1d1b616e525",
+      "reference": "public/misraj/page-07.md",
+      "file": "public/misraj/page-07.jpg",
+      "original_size": [
+        1236,
+        1600
+      ],
+      "size": [
+        1236,
+        1600
+      ],
+      "sha256_source": "1850d02770f57f195a885a4bca9774d3433dcdf683b54f219cac3a8497dc37e7",
+      "sha256": "0986d5971d1c4e75c4be41bf12c8b3eafd597b1dd309390c0a0f5921fe377b66",
+      "degraded": {
+        "file": "public/misraj-degraded/page-07.jpg",
+        "size": [
+          875,
+          1100
+        ],
+        "angle": 3.48,
+        "sha256": "9b9cd7b67f2b2346d8419331694a6787cce8f91815572b006e5a77a6f28d8ad2"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "7815ffd0-2b57-46e5-9a71-228de6ec3308",
+      "reference": "public/misraj/page-08.md",
+      "file": "public/misraj/page-08.jpg",
+      "original_size": [
+        1185,
+        1670
+      ],
+      "size": [
+        1185,
+        1670
+      ],
+      "sha256_source": "3121433be6d0d27272ebb88845f85bbf0e6698143798bbf084b0f351c8783490",
+      "sha256": "c914448b47f7ab64e1b29cb8fd40d6e2068a3fc8990ca3347025332a3899cec5",
+      "degraded": {
+        "file": "public/misraj-degraded/page-08.jpg",
+        "size": [
+          808,
+          1100
+        ],
+        "angle": 2.95,
+        "sha256": "43597b18080dbdee5024334df7914ed54a042a201bcce10d3b87da09f1cae6d8"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "c95cb986-a9ec-44ff-b9d4-87161d4cf2db",
+      "reference": "public/misraj/page-09.md",
+      "file": "public/misraj/page-09.jpg",
+      "original_size": [
+        1275,
+        2100
+      ],
+      "size": [
+        1275,
+        2100
+      ],
+      "sha256_source": "f7fa4b32ae33cbd80f3177b6021701a57d778db41ed5ed3d162dc6eaa78c6f84",
+      "sha256": "f0f9b5e80c82cd808b391d8dba32fcfa61d39a53ee85a604ccd52546a41f8f7c",
+      "degraded": {
+        "file": "public/misraj-degraded/page-09.jpg",
+        "size": [
+          694,
+          1100
+        ],
+        "angle": 2.24,
+        "sha256": "6302e722a2793746d9d4257bee9d20db33bd0be32065f4ebc58369b88c731991"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "b0837c7b-10ef-4a9b-a149-9291a847e946",
+      "reference": "public/misraj/page-10.md",
+      "file": "public/misraj/page-10.jpg",
+      "original_size": [
+        1275,
+        1650
+      ],
+      "size": [
+        1275,
+        1650
+      ],
+      "sha256_source": "464efce9adbeb81189c1cdd5215d65977c7857a27aa0d4a69ee95e8d54492f3c",
+      "sha256": "e8a4ad643d45c747fe29c563d80f1a57169153900bb77db27c94637ce17c1269",
+      "degraded": {
+        "file": "public/misraj-degraded/page-10.jpg",
+        "size": [
+          870,
+          1100
+        ],
+        "angle": 2.63,
+        "sha256": "7c69e70fc44625dc5f1a11a43591e7538f4b44f29817295eb92eec445e350f53"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "f398f9a7-ad78-48db-9e30-9de65cc28b61",
+      "reference": "public/misraj/page-11.md",
+      "file": "public/misraj/page-11.jpg",
+      "original_size": [
+        1152,
+        1800
+      ],
+      "size": [
+        1152,
+        1800
+      ],
+      "sha256_source": "57182884d313f28aa95796e1b1495140ddcb60de7b1547649703641784188dc1",
+      "sha256": "b4afacf81a75012cd1d01fd94a1191437ec8188e823c546b4396608996b597fe",
+      "degraded": {
+        "file": "public/misraj-degraded/page-11.jpg",
+        "size": [
+          733,
+          1100
+        ],
+        "angle": -2.57,
+        "sha256": "78ad4f1fadaf37b935156ae031d6f91a80f01fe569e68a599278f0c862bee338"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "c7ac5b6f-2795-484d-9831-4e9af0aa5419",
+      "reference": "public/misraj/page-12.md",
+      "file": "public/misraj/page-12.jpg",
+      "original_size": [
+        1600,
+        2265
+      ],
+      "size": [
+        1554,
+        2200
+      ],
+      "sha256_source": "d8738559b6f8a643c121b2d1430493ab1b35efe94b4ad7b6deb8483aa5e61339",
+      "sha256": "c65297b4663ad3ff7fa564a307e6d6a071554adb5c348c28d74df1c0a4baa2d5",
+      "degraded": {
+        "file": "public/misraj-degraded/page-12.jpg",
+        "size": [
+          811,
+          1100
+        ],
+        "angle": 3.72,
+        "sha256": "66c63555864ddda1e54b694d1500f27c522e5021a701dd2852652baa5a5e5e6e"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "28ac9619-ba5d-4ded-a8e0-1a9abe350f32",
+      "reference": "public/misraj/page-13.md",
+      "file": "public/misraj/page-13.jpg",
+      "original_size": [
+        1671,
+        2373
+      ],
+      "size": [
+        1549,
+        2200
+      ],
+      "sha256_source": "dd5adcc988bd9df171062929f6056b515e261b3fdaf6889f7f27a5cd2ef98bd2",
+      "sha256": "c41a87104d9949705e8bd028ccbf161b12fb8066f0ad6ffe15d9bc317886f0b7",
+      "degraded": {
+        "file": "public/misraj-degraded/page-13.jpg",
+        "size": [
+          810,
+          1100
+        ],
+        "angle": -3.83,
+        "sha256": "39d55c15cc5c00dc92bdef577b0e38f17e7d1fa72c145d23bc4a155be452240a"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "98adb45b-5e94-4afb-9b17-3a8cc83590fa",
+      "reference": "public/misraj/page-14.md",
+      "file": "public/misraj/page-14.jpg",
+      "original_size": [
+        718,
+        1139
+      ],
+      "size": [
+        718,
+        1139
+      ],
+      "sha256_source": "363acdb1680b46f2bae574f1d6b3130b8c7c99427e05439ed1f7d19175f1b6ee",
+      "sha256": "8d5251c3f96138811e09f87cbf676bf93790b0a1b2e8c611fc175728f949c4b6",
+      "degraded": {
+        "file": "public/misraj-degraded/page-14.jpg",
+        "size": [
+          736,
+          1100
+        ],
+        "angle": -3.9,
+        "sha256": "dc0c58e11f256657c3505d26cc4c71ba35396fabfe307d3859835c3daeebf839"
+      }
+    },
+    {
+      "source": "misraj",
+      "kind": "layout",
+      "origin": "785604d9-6e4f-4acf-95b6-5ac2c86fa4d1",
+      "reference": "public/misraj/page-15.md",
+      "file": "public/misraj/page-15.jpg",
+      "original_size": [
+        1276,
+        1800
+      ],
+      "size": [
+        1276,
+        1800
+      ],
+      "sha256_source": "b14d94943118f54dd3be5d09c46e58399944ddbe84df95d7b0b60839603722e6",
+      "sha256": "68a620c7c0d81f4141abb5a71f4995cfc3aaec8f380de539e36d549926be0bb3",
+      "degraded": {
+        "file": "public/misraj-degraded/page-15.jpg",
+        "size": [
+          805,
+          1100
+        ],
+        "angle": 2.73,
+        "sha256": "2670bb27f5d9d672c2e605160e26137029e93bd14d921c542df9b51a2e460efd"
+      }
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/2015 5-03 El-Khouri_Letter to Jennie Jabaley from Lebanon Oct18 1960_1.jpg",
+      "labels": [
+        "public/2015 5-03 El-Khouri_Letter to Jennie Jabaley from Lebanon Oct18 1960_1.xml",
+        "public/2015 5-03 El-Khouri_Letter to Jennie Jabaley from Lebanon Oct18 1960_1_annotate_carlos.json",
+        "public/2015 5-03 El-Khouri_Letter to Jennie Jabaley from Lebanon Oct18 1960_1.json"
+      ],
+      "reference": "public/muharaf/hand-01.xml",
+      "file": "public/muharaf/hand-01.jpg",
+      "original_size": [
+        1806,
+        2604
+      ],
+      "size": [
+        1526,
+        2200
+      ],
+      "sha256_source": "64172c9253a6c237c3701e4f8657ab96145ef38330a8182deea133d0686e136b",
+      "sha256": "f8ff623b073fe65f638388ff56fd50a2019ec24b8ab5691b992d631c169e5782"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/EAK1A_169r.JPG",
+      "labels": [
+        "public/EAK1A_169r.xml",
+        "public/EAK1A_169r_annotate_carlosai.json",
+        "public/EAK1A_169r.json"
+      ],
+      "reference": "public/muharaf/hand-02.xml",
+      "file": "public/muharaf/hand-02.jpg",
+      "original_size": [
+        3427,
+        5288
+      ],
+      "size": [
+        1426,
+        2200
+      ],
+      "sha256_source": "9153725e278ea7c78f7a56366f5f36f2a9d3273ef180d4383c25482e4419ad14",
+      "sha256": "61616be4057cabf2c77f2f0ff64137af91cde32e0d9ee8111b34044b641d290b"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/AR56_02_014_2.jpg",
+      "labels": [
+        "public/AR56_02_014_2.json",
+        "public/AR56_02_014_2.xml",
+        "public/AR56_02_014_2_annotate_georges.json"
+      ],
+      "reference": "public/muharaf/hand-03.xml",
+      "file": "public/muharaf/hand-03.jpg",
+      "original_size": [
+        2736,
+        3648
+      ],
+      "size": [
+        1650,
+        2200
+      ],
+      "sha256_source": "01a1553000ab59a767bcbf1448e91ed91b05c715dee6cd298a57ddfb23235764",
+      "sha256": "c3ad0e6edc7b40b767321805ce370676dbb4db6ba9822ce4479979e7d116e4f7"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/YS_5H_011d.jpg",
+      "labels": [
+        "public/YS_5H_011d.xml",
+        "public/YS_5H_011d_annotate_carlosai.json",
+        "public/YS_5H_011d.json"
+      ],
+      "reference": "public/muharaf/hand-04.xml",
+      "file": "public/muharaf/hand-04.jpg",
+      "original_size": [
+        2047,
+        2901
+      ],
+      "size": [
+        1552,
+        2200
+      ],
+      "sha256_source": "9332b8f676c25b3e34501f0215b9e991daf1d6dd657eaa9fd56d160f4b3fdba2",
+      "sha256": "d60ed7c87086d374966ef788d83e6e5e833a157da0b688735c9a96b2f03921d4"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/HM1B_04_07r.JPG",
+      "labels": [
+        "public/HM1B_04_07r_annotate_georgesai.json",
+        "public/HM1B_04_07r.xml",
+        "public/HM1B_04_07r.json"
+      ],
+      "reference": "public/muharaf/hand-05.xml",
+      "file": "public/muharaf/hand-05.jpg",
+      "original_size": [
+        3336,
+        4240
+      ],
+      "size": [
+        1731,
+        2200
+      ],
+      "sha256_source": "29a244ab8dbb3e985f613187776110b2a5ea8bab4b2b669248d4690d47e3c759",
+      "sha256": "1a055ceeb42c7ad308be7a2e7af3aef655e5a5cf53cff27f7e07d8f08af60ec5"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/Oussani2018-0292f_1.jpg",
+      "labels": [
+        "public/Oussani2018-0292f_1.xml",
+        "public/Oussani2018-0292f_1.json",
+        "public/Oussani2018-0292f_1_annotate_elias.json"
+      ],
+      "reference": "public/muharaf/hand-06.xml",
+      "file": "public/muharaf/hand-06.jpg",
+      "original_size": [
+        1541,
+        2493
+      ],
+      "size": [
+        1360,
+        2200
+      ],
+      "sha256_source": "9b82fcfb25457897510904ff19d4bae0e6f017ea1c3865c1688a48e6466ab711",
+      "sha256": "cee4281e207a0ec419a7462772ee6ee54caf4c44ed03f8e5f5c32469c56b48cb"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/AF_357r.JPG",
+      "labels": [
+        "public/AF_357r.json",
+        "public/AF_357r_annotate_georgesai.json",
+        "public/AF_357r.xml"
+      ],
+      "reference": "public/muharaf/hand-07.xml",
+      "file": "public/muharaf/hand-07.jpg",
+      "original_size": [
+        1609,
+        2018
+      ],
+      "size": [
+        1609,
+        2018
+      ],
+      "sha256_source": "975bfad523ec1f307d93858ea936f7ef4c27be39897cc134b5081d5c503f1d2e",
+      "sha256": "daea1a240db5ee62b38cfd451e31ffe156c852babde949d1f4729d9274a8ce67"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/kc0066_01_01_1873diary_006.jpg",
+      "labels": [
+        "public/kc0066_01_01_1873diary_006_annotate_carlos.json",
+        "public/kc0066_01_01_1873diary_006.json",
+        "public/kc0066_01_01_1873diary_006.xml"
+      ],
+      "reference": "public/muharaf/hand-08.xml",
+      "file": "public/muharaf/hand-08.jpg",
+      "original_size": [
+        1774,
+        2383
+      ],
+      "size": [
+        1638,
+        2200
+      ],
+      "sha256_source": "1479f15a08dfc716a734530327b1eaa777a3cc3b48cccbe18bf616ca740bd051",
+      "sha256": "b92df6c6c46bb27938a79130ec4c574f4d30a8f9fa1cfe8a2b4cb6b0e0c7b208"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/AR53_02_210.jpg",
+      "labels": [
+        "public/AR53_02_210.json",
+        "public/AR53_02_210.xml",
+        "public/AR53_02_210_annotate_elias.json"
+      ],
+      "reference": "public/muharaf/hand-09.xml",
+      "file": "public/muharaf/hand-09.jpg",
+      "original_size": [
+        3648,
+        5472
+      ],
+      "size": [
+        1467,
+        2200
+      ],
+      "sha256_source": "e86eeece88da0897181e095c40a10ce917eb1a1ca3b55a21cf73fed7283d57c9",
+      "sha256": "10f9919a32f5b132fc9c2ac332396e07576dcadb5d23cec37f391e69465e8c19"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/kc0061_01_04_19210223_001.jpg",
+      "labels": [
+        "public/kc0061_01_04_19210223_001.json",
+        "public/kc0061_01_04_19210223_001.xml",
+        "public/kc0061_01_04_19210223_001_annotate_elias.json"
+      ],
+      "reference": "public/muharaf/hand-10.xml",
+      "file": "public/muharaf/hand-10.jpg",
+      "original_size": [
+        3432,
+        5243
+      ],
+      "size": [
+        1440,
+        2200
+      ],
+      "sha256_source": "ec58c19070b070733f4a92b5a627681e6f507ca055596d7f6c910b60e1206081",
+      "sha256": "7808ce925558068e10bb56df44d02cce7fef975af3fb0082bbd54ef8a7bb4f9b"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/HM1B_10_22r.JPG",
+      "labels": [
+        "public/HM1B_10_22r.xml",
+        "public/HM1B_10_22r_annotate_georgesai.json",
+        "public/HM1B_10_22r.json"
+      ],
+      "reference": "public/muharaf/hand-11.xml",
+      "file": "public/muharaf/hand-11.jpg",
+      "original_size": [
+        3347,
+        4474
+      ],
+      "size": [
+        1646,
+        2200
+      ],
+      "sha256_source": "728e3a7a966d122a10811b30665672238de03cd2bea415b6a9d05b5c46ab5d0b",
+      "sha256": "ec638d18e47a5158b07dd1ba69f17fdca7a11ddd699230f13012f81170b52b8f"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/ES4A_04v.JPG",
+      "labels": [
+        "public/ES4A_04v.json",
+        "public/ES4A_04v.xml",
+        "public/ES4A_04v_annotate_georgesai.json"
+      ],
+      "reference": "public/muharaf/hand-12.xml",
+      "file": "public/muharaf/hand-12.jpg",
+      "original_size": [
+        3840,
+        5760
+      ],
+      "size": [
+        1467,
+        2200
+      ],
+      "sha256_source": "ca604766d34c3ce85167ae74bfffa38edf4bf041a55c67a11dfd87435a49cd67",
+      "sha256": "15adf81f20fad2c37f89aeedfcf7609436621319238436cc8e6521298a38d9cc"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/AF_322_02r.JPG",
+      "labels": [
+        "public/AF_322_02r_annotate_georgesai.json",
+        "public/AF_322_02r.json",
+        "public/AF_322_02r.xml"
+      ],
+      "reference": "public/muharaf/hand-13.xml",
+      "file": "public/muharaf/hand-13.jpg",
+      "original_size": [
+        1689,
+        2077
+      ],
+      "size": [
+        1689,
+        2077
+      ],
+      "sha256_source": "354aef87681fd7dbbf893caf3b8a54082b509c5945858898fe3f811f13a99a3c",
+      "sha256": "ca4804f1100ad722d8177f404474a9505b90841b6789c45cc3195ff19cae0386"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/EAK1A_150_01v.JPG",
+      "labels": [
+        "public/EAK1A_150_01v_annotate_carlosai.json",
+        "public/EAK1A_150_01v.json",
+        "public/EAK1A_150_01v.xml"
+      ],
+      "reference": "public/muharaf/hand-14.xml",
+      "file": "public/muharaf/hand-14.jpg",
+      "original_size": [
+        3046,
+        4274
+      ],
+      "size": [
+        1568,
+        2200
+      ],
+      "sha256_source": "36d720f5f49283b691c2cdde7e7344409648b4751a3bd390650489d4c276c9d1",
+      "sha256": "65a22c9122359d364a658b29a5cdd6cb7972d649eb3e42bc61950b89e192a742"
+    },
+    {
+      "source": "muharaf",
+      "kind": "handwriting",
+      "origin": "public/HM1B_04_13r.JPG",
+      "labels": [
+        "public/HM1B_04_13r_annotate_georgesai.json",
+        "public/HM1B_04_13r.json",
+        "public/HM1B_04_13r.xml"
+      ],
+      "reference": "public/muharaf/hand-15.xml",
+      "file": "public/muharaf/hand-15.jpg",
+      "original_size": [
+        3120,
+        4123
+      ],
+      "size": [
+        1665,
+        2200
+      ],
+      "sha256_source": "62c9ff51ff4727ebdbf9d2a4034e39a444ac8bca2bf59e0fae2bb44b2f7af816",
+      "sha256": "03b352a9e6d1bfa69b9894bed0715dde8958547da53bd4962978b017caef79c2"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=1",
+      "reference": "public/long/page-01.txt",
+      "file": "public/long/page-01.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "d1e005a142a676470439d99bddf82355acdeb749eecd6e2501b743bbc59c29b4",
+      "sha256": "467819c0015b4f00b3c9a6122bb0292137b176e7daa0be64375e701abe72838b"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=2",
+      "reference": "public/long/page-02.txt",
+      "file": "public/long/page-02.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "83ca1e0ad24dbdcd95ce5c60bd362ca2580ecf17a173fa5a9a265b879536b508",
+      "sha256": "1fac7b32088b267fb6f750915c54772f15883666d44a04c106400c5d58123a3a"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=3",
+      "reference": "public/long/page-03.txt",
+      "file": "public/long/page-03.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "e1230e6acbd049d9f1d805b15800589b85d57534663b95603207b0a3cd60a911",
+      "sha256": "04b22083d365bf623be01fc672d3cedca293f6a040ccce46eb6707dd69a14485"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=4",
+      "reference": "public/long/page-04.txt",
+      "file": "public/long/page-04.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "f5a278996c73fd7b32b6e3d6092f4f2c2cd5066e9d739542ae3fadfa2d34319f",
+      "sha256": "21e3b71ced8a325cf4eb23bcceaa456cdf44e483aa3e920961c2752440d6fe02"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=5",
+      "reference": "public/long/page-05.txt",
+      "file": "public/long/page-05.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "fe9fc385283e233ca95c4509bf64efa6dac144ff39396ae2f704414b379bac75",
+      "sha256": "38a5a553b7b1c919a0e150dc59d1e9a2c03a8d0ecb22bc8cc6287e5e5bc95d53"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=6",
+      "reference": "public/long/page-06.txt",
+      "file": "public/long/page-06.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "e7f41d53677865808611c9845edb5ebdfcdab1b9c5aa5dc4799a43336707a635",
+      "sha256": "e3e7064842fbb8f7bf5d88fdfcbdd2b86ad847ed9cc1c45d5d2159b5810aef66"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=7",
+      "reference": "public/long/page-07.txt",
+      "file": "public/long/page-07.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "9599f10bb64113c15b4120aea25243c48d83869d93cee4fa5e8be1d4dfe1f3fb",
+      "sha256": "634deb508913696fd42d3f4a1c9d2a41af754b2fe66691c0c8bb6302b4dec304"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=8",
+      "reference": "public/long/page-08.txt",
+      "file": "public/long/page-08.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "a2a6e79bc51cd990c8e88c7923840329329e30073d9a3ab58073cc84e1212971",
+      "sha256": "213184ea49bd043d6ec45b93c8acc4940d35c4a1e71bf77258236b3a91b15eca"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=9",
+      "reference": "public/long/page-09.txt",
+      "file": "public/long/page-09.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "2e0760224f2a233dce6236713058acb8fe6ccc717d7ac4b4c7dbc18436107670",
+      "sha256": "459d72c4cd2702c4562c7118e39354b2b428a886170f53935f51a7536a6f5859"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=10",
+      "reference": "public/long/page-10.txt",
+      "file": "public/long/page-10.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "881a1f0d9d31c398d473baf14257b75dedfae3767b520b4f1655795089ac4013",
+      "sha256": "b2c03607e0fbb4bf1a90d5b2f907c1c81ec9c2d50288bae25ccbf3497bffc2d3"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=11",
+      "reference": "public/long/page-11.txt",
+      "file": "public/long/page-11.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "8bfacab7be09f01be146efcafbdbff9737d35a85a047225726ab1f465e8c0bfd",
+      "sha256": "9b33cf6d1d2ac95ad5648243df0f291c1d0efe5e937477f01e1dd7d06270ffb3"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=12",
+      "reference": "public/long/page-12.txt",
+      "file": "public/long/page-12.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "9a496783c04ee6fb215f9b1544685a098e377ce0ffd948808f204da0c8ae3a27",
+      "sha256": "f4392e0127a9126126bfb15f8dbcb4cf5af5314685ccabf518c85f3b9a9b4dd0"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=13",
+      "reference": "public/long/page-13.txt",
+      "file": "public/long/page-13.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "ce5ceac36964979696080ba74d5a4d1e07e1d0a1bf5491ddae4d6a904885261b",
+      "sha256": "80f43c4bf53af866649be9026a145d1c59f9ad07fccdbd2804323e0ee82847f9"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=14",
+      "reference": "public/long/page-14.txt",
+      "file": "public/long/page-14.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "a8a060022d4622ababc7e002dc6c0d0c7a08657a338634f796d535879053633e",
+      "sha256": "5f731d6bc866ab58339ba652547b6870c7f8ed0214789272ca3f7ead370577fc"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=15",
+      "reference": "public/long/page-15.txt",
+      "file": "public/long/page-15.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "d7085fbbd08650cae3c87519d57a0a146fff779050421754b4b8d8738fd3882b",
+      "sha256": "f7a2e00e6b576009cbe744cd699f7e87ea45108e6e057f63299d0bf6b192e3cd"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=16",
+      "reference": "public/long/page-16.txt",
+      "file": "public/long/page-16.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "33e95412882743894070395f00ec3191357450d327389df56f45c1bde3c1674e",
+      "sha256": "6fef6357fca1fdccd841ee7b3398474bd660972fc99cdb750734d63b088e4d48"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=17",
+      "reference": "public/long/page-17.txt",
+      "file": "public/long/page-17.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "c65b056c07f7b4e0e875e263af3282ca093a362d3eee58d3458252688e00cbc7",
+      "sha256": "7005789575899882cdbcfe1a854cc206648f944ee0816ae1721a00c5e69bf9cc"
+    },
+    {
+      "source": "long",
+      "kind": "long-english",
+      "origin": "https://arxiv.org/pdf/2612.03484#page=18",
+      "reference": "public/long/page-18.txt",
+      "file": "public/long/page-18.jpg",
+      "original_size": [
+        1654,
+        2339
+      ],
+      "size": [
+        1556,
+        2200
+      ],
+      "sha256_source": "e1264496150f6bdde23745f7d181c10c345fb61f6522fb4a8a162079e4688090",
+      "sha256": "166285d8e5237992a2403321f00a9cd4b641544cd51d17bec2ce1d5b6c38cdcd"
+    }
+  ]
+}
