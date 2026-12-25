@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F2B2D">
+<meta name="robots" content="noindex">
+<meta name="format-detection" content="telephone=no">
+<title>إدخال سداد</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<!--style-->
+</head>
+<body>
+<p id="net" role="status" hidden></p>
+<main>
+  <header><h1 id="name">إدخال سداد</h1><p id="note" class="muted"></p></header>
+
+  <section id="closed" hidden><p id="closed-text" class="problem" role="alert"></p><button type="button" id="reopen" class="secondary">أعد المحاولة</button></section>
+
+  <section id="waiting" class="card" role="status" hidden>
+    <h2>محفوظ على جهازك، ولم يصل بعد</h2>
+    <p id="waiting-text">نعيد الإرسال وحدنا ما دامت الصفحة مفتوحة. لا رقم مرجعياً له قبل أن يصل.</p>
+    <button type="button" id="again">أرسل الآن</button>
+    <button type="button" id="edit" class="secondary">تعديل البيانات</button>
+  </section>
+
+  <section id="sent" class="card" role="status" hidden>
+    <h2>وصلت بيانات سدادك</h2>
+    <p>الرقم المرجعي: <strong id="number" class="ltr"></strong></p>
+    <p>احتفظ به. تراجع المؤسسة السداد مع كشف حسابها، والاعتماد منها وحدها.</p>
+    <button type="button" id="another" class="secondary">إدخال سداد آخر</button>
+  </section>
+
+  <form id="form" novalidate hidden>
+    <fieldset id="to"><legend>الحساب الذي حوّلت إليه</legend><div id="accounts"></div></fieldset>
+    <div class="field"><label for="payer_id">رقمك لدى المؤسسة</label>
+      <input id="payer_id" name="payer_id" dir="ltr" autocomplete="off" maxlength="80" required aria-describedby="payer_id-hint payer_id-error">
+      <p id="payer_id-hint" class="muted">مثل الرقم الجامعي أو رقم العميل.</p><p id="payer_id-error" class="problem"></p></div>
+    <div class="field"><span id="picture-label" class="label">صورة الإشعار (اختيارية)</span>
+      <label class="button secondary"><span id="picture-text">أرفق صورة</span><input id="picture" type="file" accept="image/*" aria-describedby="picture-status"></label>
+      <p id="picture-status" class="muted" role="status"></p>
+      <p class="muted">الصورة مرفق للرجوع إليه فقط. إثبات السداد هو الحركة في كشف الحساب.</p></div>
+    <div class="field"><label for="reference">رقم العملية</label>
+      <input id="reference" name="reference" dir="ltr" autocomplete="off" maxlength="80" required aria-describedby="reference-error"><p id="reference-error" class="problem"></p></div>
+    <div class="field"><label for="amount">المبلغ</label>
+      <input id="amount" name="amount" dir="ltr" inputmode="decimal" autocomplete="off" required aria-describedby="amount-error"><p id="amount-error" class="problem"></p></div>
+    <div class="field"><label for="paid_on">تاريخ السداد</label>
+      <input id="paid_on" name="paid_on" type="date" required aria-describedby="paid_on-error"><p id="paid_on-error" class="problem"></p></div>
+    <div class="field"><label for="purpose">الغرض (اختياري)</label><input id="purpose" name="purpose" maxlength="200"></div>
+    <p id="problem" class="problem" role="alert"></p>
+    <button type="submit" id="send">إرسال</button>
+  </form>
+  <footer><img src="/brand/archivah-logo-horizontal.svg" class="day" alt="أرشيفه"><img src="/brand/archivah-logo-horizontal-reversed.svg" class="night" alt="أرشيفه" loading="lazy"></footer>
+</main>
+<!--script-->
+</body>
+</html>

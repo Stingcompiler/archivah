@@ -7,14 +7,16 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from core.journal import audit
-from core.models import Membership, Role, Tenant, User
+from core.models import FeatureGrant, Membership, Role, Tenant, User
 from core.tenancy import tenant_context
 from core.text import login_name
+
+from .create_tenant import FEATURES
 
 
 class Command(BaseCommand):
     help = (
-        "Add a member to a tenant, creating either if new. There is no self-registration before gate G3. "
+        "Add a member to a tenant, creating either if new. "
         "The password is asked for, or read from standard input with --password-stdin."
     )
 
@@ -23,14 +25,18 @@ class Command(BaseCommand):
         parser.add_argument("--login", required=True, help="e-mail or phone")
         parser.add_argument("--name", required=True)
         parser.add_argument("--role", choices=Role.values, default=Role.ADMIN)
+        parser.add_argument("--features", nargs="*", choices=FEATURES, default=FEATURES, help="for a new tenant")
         parser.add_argument("--password-stdin", action="store_true")
 
     @transaction.atomic
-    def handle(self, *args, tenant, login, name, role, password_stdin, **options):
+    def handle(self, *args, tenant, login, name, role, features, password_stdin, **options):
         try:
             home = Tenant.objects.get(id=tenant)
         except Tenant.DoesNotExist, ValidationError:
             home = Tenant.objects.create(name=tenant)
+            with tenant_context(home.id):
+                for key in features:
+                    FeatureGrant(key=key).save()
         user = User.objects.filter(login=login_name(login)).first()
         if user is None:
             password = sys.stdin.readline().rstrip("\n") if password_stdin else getpass.getpass()

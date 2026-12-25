@@ -114,6 +114,20 @@
   .safe-top { padding-top: env(safe-area-inset-top); }
   /* Room for the fixed bottom bar. */
   .above-nav { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-8)); }
+  /* Numbers line up under each other. */
+  .figures { font-variant-numeric: tabular-nums; }
+  /* 72: the camera's button (DESIGN_SYSTEM 6.3). */
+  .shutter { width: calc(var(--touch-min) + var(--space-6)); height: calc(var(--touch-min) + var(--space-6)); }
+  progress { appearance: none; width: 100%; height: var(--space-2); border: 0; border-radius: var(--radius-pill);
+             overflow: hidden; background: var(--color-neutral-bg); }
+  progress::-webkit-progress-bar { background: var(--color-neutral-bg); }
+  progress::-webkit-progress-value { background: var(--color-brand); }
+  progress::-moz-progress-bar { background: var(--color-brand); }
+  /* Frames over a page picture (FieldOverlay). */
+  .frame { fill: transparent; stroke: var(--color-ok-border); stroke-width: 2; vector-effect: non-scaling-stroke; }
+  .frame-warn { stroke: var(--color-warn-border); }
+  .frame-neutral { stroke: var(--color-neutral-border); stroke-dasharray: 6 4; }
+  .frame-active { fill: var(--color-warn-border); fill-opacity: 0.15; stroke-width: 4; }
   .layer-nav { z-index: var(--z-nav); }
   .layer-sync { z-index: var(--z-syncbar); }
   @media (min-width: 64rem) {

@@ -2,7 +2,7 @@
 
 منتج متعدد المؤسسات يطابق المدفوعات مع كشوف الحساب ويعالج المستندات. المالك: مصعب علي (Sting Systems).
 
-**المرحلة الحالية: 1 (الأساس المشترك).** وافق المالك على G0 لهذه المرحلة وحدها. لا تبدأ المدفوعات (المرحلة 2) قبل كشف حقيقي في `samples/private/statements/`، ولا تتجاوز بوابة دون موافقته المكتوبة.
+**المرحلة الحالية: المراحل 1 إلى 6 مبنية ومختبرة ببيانات مصطنعة.** أذن المالك في 25 ديسمبر 2026 بتنفيذها كلها ومراجعتها (النص في `docs/PROGRESS.md`). دليل البوابات G1 إلى G3 المقيس على بيانات حقيقية لم يأتِ بعد: لا يُكتب أن بوابة اجتيزت، ويبقى الاعتماد التلقائي والتسجيل الذاتي مغلقين حتى يفتحهما المالك.
 
 ## المراجع بترتيب القراءة
 
@@ -35,6 +35,7 @@
 
 - `server/` الخادم والقاعدة والمزامنة. كل استعلام داخل `tenant_context`، وكل كتابة تمر بـ `core/journal.py`.
 - `web/` التطبيق. الألوان والمقاسات من `design/tokens.css` وحده، و `web/src/generated` و `web/public` يولّدهما البناء.
+- `web/src/pay/` صفحة الدافع: ملف واحد مستقل عن التطبيق، وحدّها 70 كيلوبايت بكل ما فيها.
 - `tools/phase0/` سكربتات المرحلة 0.
 
 ## الأوامر
@@ -42,7 +43,7 @@
 ```bash
 tools/dev/run.sh                                    # المنصة كلها على http://localhost:8080 بعد بناء web
 cd server && uv run pytest && uv run python manage.py check_invariants   # بعد tools/dev/db.sh start
-cd web && npm run build && npm test && npm run e2e  # e2e على قاعدة ومنافذ منفصلة، بمتصفح Chrome المثبت
+cd web && npm run build && npm test && npm run e2e  # في Chrome، و npm run e2e:safari في WebKit. لكل E2E_SLOT قاعدة ومنافذ
 ```
 
 من داخل `tools/phase0/`:
@@ -55,5 +56,4 @@ uv run python match_receipts.py       # T0.3
 uv run python read_receipts.py score  # T0.4
 uv run python score_ocr.py            # T0.6
 ```
-
 بقية الأوامر في `tools/phase0/README.md`.

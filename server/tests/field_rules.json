@@ -1,0 +1,23 @@
+[
+  ["number", {}, "١٢٫٥", false],
+  ["number", {}, "12a", true],
+  ["number", {}, "1,500.50", false],
+  ["number", {"max": "100"}, "101", true],
+  ["number", {"min": "0"}, "-1", true],
+  ["number", {"digits": 4}, "0123", false],
+  ["number", {"digits": 4}, "123", true],
+  ["number", {}, "", false],
+  ["date", {}, "2026-02-28", false],
+  ["date", {}, "2026-02-30", true],
+  ["date", {}, "غداً", true],
+  ["choice", {"options": ["أ"]}, "أ", false],
+  ["choice", {"options": ["أ"]}, "ب", true],
+  ["text", {"required": true}, "", true],
+  ["text", {}, "", false],
+  ["items", {}, "[{\"name\": \"x\", \"qty\": \"2\", \"price\": \"3\", \"total\": \"6\"}]", false],
+  ["items", {}, "[{\"name\": \"x\", \"qty\": \"3\", \"price\": \"0.1\", \"total\": \"0.3\"}]", false],
+  ["items", {}, "[{\"name\": \"x\", \"qty\": \"2\", \"price\": \"3\", \"total\": \"7\"}]", true],
+  ["items", {}, "[{\"name\": \"\", \"qty\": \"1\", \"price\": \"1\", \"total\": \"1\"}]", true],
+  ["items", {}, "[{\"name\": \"x\", \"qty\": \"\", \"price\": \"\", \"total\": \"5\"}]", false],
+  ["items", {}, "x", true]
+]

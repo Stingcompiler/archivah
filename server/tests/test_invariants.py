@@ -50,7 +50,9 @@ def test_i4_every_link_between_tenant_tables_is_guarded(db):
         guards = {row[0] for row in cursor.fetchall()}
         cursor.execute("select tgrelid::regclass::text from pg_trigger where tgname = 'fixed_tenant'")
         fixed = {row[0] for row in cursor.fetchall()}
-    append_only = {"core_auditentry", "core_changelog"}
+        cursor.execute("select tgrelid::regclass::text from pg_trigger where tgname = 'append_only'")
+        append_only = {row[0] for row in cursor.fetchall()}
+    assert {"core_auditentry", "core_changelog", "payments_banktransaction"} <= append_only
     for model in TenantModel.__subclasses__():
         table = model._meta.db_table
         assert table in fixed | append_only, table
@@ -77,7 +79,7 @@ def test_i6_every_version_has_an_audit_entry(sign_in):
         ("note.updated", 2, a.user.id, a.device_id),
     ]
     assert entries[1].data == {"before": "1"}  # nothing is lost by an edit
-    assert run() == {"I4": 0, "I6": 0, "I11": 0}
+    assert not any(run().values())
 
 
 def test_i6_check_finds_a_silent_change(sign_in):

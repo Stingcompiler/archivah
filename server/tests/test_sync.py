@@ -1,3 +1,4 @@
+import json
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -210,3 +211,10 @@ def test_parallel_edits_never_overwrite_each_other(sign_in):
         statuses = sorted(r[0]["status"] for r in pool.map(edit, enumerate(devices)))
     assert statuses == ["applied"] + ["conflict"] * 5
     assert Note.unscoped.get().version == 2 and SyncConflict.unscoped.count() == 5
+
+
+def test_half_an_emoji_is_refused_alone(sign_in):
+    a = sign_in()
+    good, bad = op("note.create", body="سليمة"), op("note.create", body="\ud83d")
+    sent = a.post("/api/v1/sync/push", json.dumps({"ops": [bad, good]}), content_type="application/json")
+    assert [r["status"] for r in sent.json()["results"]] == ["rejected", "applied"]

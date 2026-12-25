@@ -1,4 +1,4 @@
-"""Who is asking: a user, in one tenant, on one registered device."""
+"""Who is asking: a user, in one tenant, on one registered device. Or a system, with an API key."""
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -11,15 +11,19 @@ from .errors import ApiError
 from .models import Device, Membership, Role, Tenant, User
 
 SESSION_DEVICE = "device_id"
+API = "api"  # the role of a request made with an API key
 WRITERS = frozenset({Role.ADMIN, Role.FINANCE, Role.ENTRY})
+FINANCE = frozenset({Role.ADMIN, Role.FINANCE})
+READERS = frozenset({Role.ADMIN, Role.FINANCE, Role.REVIEWER})  # see the whole organisation's work
 
 
 @dataclass(frozen=True)
 class Actor:
-    user: User
+    user: User | None
     tenant: Tenant
-    device: Device
+    device: Device | None
     role: str
+    key: object = None  # the API key, when a system is asking and not a person
 
     @property
     def can_write(self) -> bool:
@@ -62,8 +66,14 @@ class OptionalAuthentication(DeviceSessionAuthentication):
 
 
 class HasRole(BasePermission):
-    """The view names its `roles`; without them every member may use it."""
+    """The view names its `roles`; without them every member may use it. An API key only where named."""
 
     def has_permission(self, request, view):
         roles = getattr(view, "roles", None)
-        return isinstance(request.auth, Actor) and (roles is None or request.auth.role in roles)
+        if isinstance(roles, dict):  # per method
+            roles = roles.get(request.method, frozenset())
+        if not isinstance(request.auth, Actor):
+            return False
+        if roles is None:
+            return request.auth.role != API
+        return request.auth.role in roles

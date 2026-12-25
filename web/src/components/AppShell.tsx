@@ -1,21 +1,48 @@
 "use client";
 
-import { Clock, Ellipsis, NotebookPen } from "lucide-react";
+import { Archive, ArrowLeftRight, Banknote, Camera, ChartNoAxesColumn, Clock, Ellipsis, FileScan, FileSpreadsheet, FileText,
+         type LucideIcon, Receipt } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { decides, has, homeOf, seesAll } from "@/lib/access";
+import type { SessionInfo } from "@/lib/db";
 import { useConflicts, useOutbox, useSession, useSyncStatus } from "@/lib/hooks";
 import { startSync } from "@/lib/sync";
 import { Logo } from "./Logo";
 import { SyncBar } from "./SyncBar";
-import { Banner, Button, Skeleton } from "./ui";
+import { Banner, Button, ButtonLink, Dialog, Skeleton } from "./ui";
 
-// Payments and documents join here when their phase opens and the tenant has the feature.
-const places = [
-  { href: "/", label: "الملاحظات", Icon: NotebookPen },
-  { href: "/pending/", label: "المنتظر", Icon: Clock },
-  { href: "/more/", label: "المزيد", Icon: Ellipsis },
-];
+interface Place { href: string; label: string; Icon: LucideIcon; wide?: boolean }
+
+/** Four on a phone. The side bar has room for more (`wide`). */
+function placesFor(s: SessionInfo): Place[] {
+  const all: (Place | false)[] = [
+    has(s, "payments") && { href: "/claims/", label: "المطالبات", Icon: Banknote },
+    has(s, "payments") && seesAll(s) && { href: "/statements/", label: "كشوف الحساب", Icon: FileSpreadsheet, wide: true },
+    has(s, "payments") && seesAll(s) && { href: "/transfers/", label: "حركات الكشف", Icon: ArrowLeftRight, wide: true },
+    has(s, "payments") && seesAll(s) && { href: "/report/", label: "التقرير", Icon: ChartNoAxesColumn, wide: true },
+    has(s, "documents") && { href: "/documents/", label: "المستندات", Icon: FileText },
+    has(s, "documents") && { href: "/archive/", label: "الأرشيف", Icon: Archive, wide: true },
+    { href: "/pending/", label: "المنتظر", Icon: Clock },
+    { href: "/more/", label: "المزيد", Icon: Ellipsis },
+  ];
+  return all.filter((p) => p !== false);
+}
+
+function CaptureMenu({ session, onClose }: { session: SessionInfo; onClose: () => void }) {
+  return (
+    <Dialog title="ماذا تلتقط؟" onClose={onClose}>
+      <div className="flex flex-col gap-3" onClick={onClose}>
+        {has(session, "payments") && (
+          <ButtonLink kind="secondary" href="/claims/new/"><Receipt size={20} aria-hidden />إشعار سداد</ButtonLink>)}
+        {has(session, "documents") && (
+          <ButtonLink kind="secondary" href="/capture/"><FileScan size={20} aria-hidden />مستندات</ButtonLink>)}
+        <Button kind="text" onClick={onClose}>رجوع</Button>
+      </div>
+    </Dialog>
+  );
+}
 
 function NewVersion() {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
@@ -24,6 +51,12 @@ function NewVersion() {
     if (!("serviceWorker" in navigator) || process.env.NODE_ENV !== "production") return;
     const reload = () => { if (asked.current) location.reload(); };
     navigator.serviceWorker.addEventListener("controllerchange", reload);
+    void navigator.serviceWorker.ready.then(({ active }) => {
+      if (!navigator.serviceWorker.controller) active?.postMessage("keep-this-page");
+    });
+    // On a weak network keeping the files may fail in the middle. What arrived stays, and this goes on from there.
+    const again = () => { if (!navigator.serviceWorker.controller) void navigator.serviceWorker.register("/sw.js").catch(() => {}); };
+    addEventListener("online", again);
     void navigator.serviceWorker.register("/sw.js").then((registration) => {
       const check = () => {
         const next = registration.waiting;
@@ -33,7 +66,10 @@ function NewVersion() {
       check();
       registration.addEventListener("updatefound", () => registration.installing?.addEventListener("statechange", check));
     }).catch(() => {});
-    return () => navigator.serviceWorker.removeEventListener("controllerchange", reload);
+    return () => {
+      removeEventListener("online", again);
+      navigator.serviceWorker.removeEventListener("controllerchange", reload);
+    };
   }, []);
   const update = () => { asked.current = true; waiting?.postMessage("use-new-version"); };
   return waiting && (
@@ -43,7 +79,8 @@ function NewVersion() {
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+/** `full` leaves out the navigation: the camera and the review of a document need the whole screen. */
+export function AppShell({ children, full = false }: { children: ReactNode; full?: boolean }) {
   const session = useSession();
   const router = useRouter();
   const path = usePathname();
@@ -53,26 +90,42 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { if (session === null) router.replace("/login/"); }, [session, router]);
   const signedIn = Boolean(session);
   useEffect(() => (signedIn ? startSync() : undefined), [signedIn]);
+  const [capturing, setCapturing] = useState(false);
 
   if (!session) return <main className="p-gutter"><Skeleton /></main>;
+  if (full) return children;
+  const places = placesFor(session);
+  const camera = session.can_write && (has(session, "payments") || has(session, "documents"));
+  const middle = Math.ceil(places.filter((p) => !p.wide).length / 2);
   return (
     <div className="lg:flex">
       <nav aria-label="التنقل الرئيسي" className="on-dark layer-nav safe-bottom fixed inset-x-0 bottom-0 bg-nav text-on-nav
         lg:sticky lg:top-0 lg:h-screen lg:w-side lg:shrink-0 lg:p-4">
-        <div className="hidden pb-6 lg:block"><Logo tone="reversed" className="h-10" /></div>
-        <ul className="flex h-bottomnav lg:h-auto lg:flex-col lg:gap-1">
-          {places.map(({ href, label, Icon }) => {
-            const here = path === href;
+        <Link href={homeOf(session)} className="hidden pb-6 lg:block"><Logo tone="reversed" className="h-10" /></Link>
+        <ul className="flex h-bottomnav items-stretch lg:h-auto lg:flex-col lg:gap-1">
+          {places.map(({ href, label, Icon, wide }) => {
+            const here = path.startsWith(href);
+            const order = places.filter((p) => !p.wide).findIndex((p) => p.href === href);
             return (
-              <li key={href} className="flex-1 p-1 lg:p-0">
-                <Link href={href} aria-current={here ? "page" : undefined}
-                  className={`flex h-full flex-col items-center justify-center rounded-md text-caption lg:min-h-control
-                    lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body
-                    ${here ? "bg-nav-active font-semibold text-on-nav" : "text-nav-muted"}`}>
-                  <Icon size={20} aria-hidden />
-                  <span>{label}{href === "/pending/" && attention > 0 && ` (${attention})`}</span>
-                </Link>
-              </li>
+              <Fragment key={href}>
+                {camera && order === middle && (
+                  <li className="flex items-center px-1 lg:hidden">
+                    <button type="button" aria-label="التقاط" onClick={() => setCapturing(true)}
+                      className="flex size-12 items-center justify-center rounded-pill bg-brand text-on-brand">
+                      <Camera size={24} aria-hidden />
+                    </button>
+                  </li>
+                )}
+                <li className={`min-w-0 flex-1 p-1 lg:p-0 ${wide ? "hidden lg:block" : ""}`}>
+                  <Link href={href} aria-current={here ? "page" : undefined}
+                    className={`flex h-full flex-col items-center justify-center rounded-md text-caption lg:min-h-control
+                      lg:flex-row lg:justify-start lg:gap-3 lg:px-3 lg:text-body
+                      ${here ? "bg-nav-active font-semibold text-on-nav" : "text-nav-muted"}`}>
+                    <Icon size={20} aria-hidden />
+                    <span>{label}{href === "/pending/" && attention > 0 && ` (${attention})`}</span>
+                  </Link>
+                </li>
+              </Fragment>
             );
           })}
         </ul>
@@ -81,6 +134,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         <SyncBar />
         <main className="above-nav mx-auto flex max-w-content flex-col gap-4 px-gutter pt-4 lg:pt-8">
           <NewVersion />
+          {session.halted && decides(session) && (
+            <Banner>وجد الفحص الدوري خللاً في البيانات، فتوقف الاعتماد حتى يُعالج. بقية العمل مستمر. تواصل مع الدعم.</Banner>
+          )}
           {connection === "signed_out" && (
             <Banner action={<Link href="/login/" className="font-semibold text-link underline">تسجيل الدخول</Link>}>
               انتهت الجلسة. ما أدخلته محفوظ على الجهاز، ويُرفع بعد تسجيل الدخول بالحساب نفسه.
@@ -89,6 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      {capturing && <CaptureMenu session={session} onClose={() => setCapturing(false)} />}
     </div>
   );
 }

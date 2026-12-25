@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { bar, closeAll, desktop, notes, open, rewrite, signIn, write } from "./helpers";
+import { bar, closeAll, desktop, notes, open, rewrite, signIn, toNotes, write } from "./helpers";
 
 const main = "كلية الاختبار";
 test.afterEach(({ browser }) => closeAll(browser));
 
 test("القبول: ملاحظة في وضع الطيران تظهر على الحاسوب مرة واحدة", async ({ browser, contextOptions }) => {
-  const [phone, phoneContext] = await open(browser, "sara", contextOptions);
-  const [desk] = await open(browser, "omar", desktop, main);
+  const [phone, phoneContext] = await open(browser, "sara", contextOptions, undefined, "/notes/");
+  const [desk] = await open(browser, "omar", desktop, main, "/notes/");
 
   await phoneContext.setOffline(true);
   await write(phone, "جرد المخزن الثاني");
@@ -17,7 +17,7 @@ test("القبول: ملاحظة في وضع الطيران تظهر على ال
   // The app is closed and opened again, still with no network.
   await phone.close();
   const again = await phoneContext.newPage();
-  await again.goto("/");
+  await again.goto("/notes/");
   await expect(notes(again, "جرد")).toHaveCount(1);
   await again.getByRole("link", { name: /المنتظر/ }).click();
   await expect(again.getByRole("heading", { name: "بانتظار الرفع" })).toBeVisible();
@@ -32,7 +32,7 @@ test("القبول: ملاحظة في وضع الطيران تظهر على ال
 
   // Nothing repeats it: not reopening, not another sync.
   await again.getByRole("button", { name: "مزامنة الآن" }).click();
-  await again.goto("/");
+  await again.goto("/notes/");
   await expect(bar(again)).toHaveText("متصل");
   await desk.reload();
   await expect(bar(desk)).toHaveText("متصل");
@@ -40,7 +40,8 @@ test("القبول: ملاحظة في وضع الطيران تظهر على ال
 });
 
 test("انقطاع بعد وصول الملاحظة وقبل وصول الرد لا يكررها", async ({ browser, contextOptions }) => {
-  const [phone] = await open(browser, "sara", contextOptions);
+  // Without the worker: WebKit does not let a test catch the requests of a page that has one.
+  const [phone] = await open(browser, "sara", { ...contextOptions, serviceWorkers: "block" }, undefined, "/notes/");
   let lost = 0;
   await phone.route("**/api/v1/sync/push", async (route) => {
     if (lost++) return route.continue();
@@ -52,15 +53,15 @@ test("انقطاع بعد وصول الملاحظة وقبل وصول الرد �
   await phone.getByRole("link", { name: /المنتظر/ }).click();
   await phone.getByRole("button", { name: "مزامنة الآن" }).click();
   await expect(phone.getByText("لا شيء بانتظار الرفع.")).toBeVisible();
-  const [desk] = await open(browser, "omar", desktop, main);
+  const [desk] = await open(browser, "omar", desktop, main, "/notes/");
   await expect(notes(desk, "رد ضائع")).toHaveCount(1);
 });
 
 test("التعارض يعرض القيمتين ويختار المستخدم، ولو بلا اتصال", async ({ browser, contextOptions }) => {
-  const [phone, phoneContext] = await open(browser, "sara", contextOptions);
+  const [phone, phoneContext] = await open(browser, "sara", contextOptions, undefined, "/notes/");
   await write(phone, "الرف الأول");
   await expect(bar(phone)).toHaveText("متصل");
-  const [desk] = await open(browser, "omar", desktop, main);
+  const [desk] = await open(browser, "omar", desktop, main, "/notes/");
 
   await phoneContext.setOffline(true);
   await rewrite(phone, "الرف الأول", "الرف الثالث");
@@ -81,8 +82,9 @@ test("التعارض يعرض القيمتين ويختار المستخدم، �
   await expect(notes(desk, "الرف الرابع")).toHaveCount(0);
 });
 
-test("المزامنة في الخلفية ترفع المنتظر والتطبيق مغلق", async ({ browser, contextOptions }) => {
-  const [phone, phoneContext] = await open(browser, "sara", contextOptions);
+test("المزامنة في الخلفية ترفع المنتظر والتطبيق مغلق", async ({ browser, browserName, contextOptions, baseURL }) => {
+  test.skip(browserName !== "chromium", "iPhone has no background sync (ARCHITECTURE 4.8)");
+  const [phone, phoneContext] = await open(browser, "sara", contextOptions, undefined, "/notes/");
   await phoneContext.setOffline(true);
   await write(phone, "رفع في الخلفية");
   const cdp = await phoneContext.newCDPSession(phone);
@@ -94,8 +96,8 @@ test("المزامنة في الخلفية ترفع المنتظر والتطب�
   await phone.goto("about:blank");
   await phoneContext.setOffline(false);
   await cdp.send("ServiceWorker.dispatchSyncEvent", {
-    origin: "http://localhost:8090", registrationId, tag: "outbox", lastChance: false });
-  const [desk] = await open(browser, "omar", desktop, main);
+    origin: baseURL!, registrationId, tag: "outbox", lastChance: false });
+  const [desk] = await open(browser, "omar", desktop, main, "/notes/");
   await expect(async () => {
     await desk.reload();
     await expect(notes(desk, "رفع في الخلفية")).toHaveCount(1, { timeout: 1500 });
@@ -103,7 +105,7 @@ test("المزامنة في الخلفية ترفع المنتظر والتطب�
 });
 
 test("الخروج لا يضيّع غير المرفوع دون تحذير، ولا يترك شيئاً على الجهاز", async ({ browser, contextOptions }) => {
-  const [phone, phoneContext] = await open(browser, "sara", contextOptions);
+  const [phone, phoneContext] = await open(browser, "sara", contextOptions, undefined, "/notes/");
   await phoneContext.setOffline(true);
   await write(phone, "لم تُرفع");
   await phone.getByRole("link", { name: "المزيد" }).click();
@@ -124,9 +126,10 @@ test("الخروج لا يضيّع غير المرفوع دون تحذير، و�
 });
 
 test("إلغاء جهاز يوقفه، وتبقى ملاحظاته عليه حتى يعود صاحبها", async ({ browser, contextOptions }) => {
-  const [phone] = await open(browser, "sara", contextOptions);
-  const [desk] = await open(browser, "omar", desktop, main);
+  const [phone] = await open(browser, "sara", contextOptions, undefined, "/notes/");
+  const [desk] = await open(browser, "omar", desktop, main, "/notes/");
   await desk.getByRole("link", { name: "المزيد" }).click();
+  await expect(desk.getByRole("heading", { name: "الأجهزة المسجّلة" })).toBeVisible(); // the notes are off the screen
   const rows = desk.getByRole("listitem").filter({ hasText: "سارة" });
   while (await rows.first().waitFor({ timeout: 3000 }).then(() => true, () => false)) {
     const before = await rows.count();
@@ -137,20 +140,21 @@ test("إلغاء جهاز يوقفه، وتبقى ملاحظاته عليه حت
   await write(phone, "بعد الإلغاء");
   await expect(bar(phone)).toHaveText("انتهت الجلسة · عنصر واحد بانتظار الرفع");
   await signIn(phone, "sara");
+  await toNotes(phone);
   await expect(notes(phone, "بعد الإلغاء")).toHaveCount(1);
   await expect(bar(phone)).toHaveText("متصل");
 });
 
 test("مؤسسة أخرى لا ترى شيئاً، والمراجع يقرأ ولا يكتب", async ({ browser, contextOptions }) => {
-  const [other] = await open(browser, "ali", contextOptions);
+  const [other] = await open(browser, "ali", contextOptions, undefined, "/notes/");
   await expect(other.getByText("لا ملاحظات بعد")).toBeVisible();
-  const [reviewer] = await open(browser, "huda", contextOptions);
+  const [reviewer] = await open(browser, "huda", contextOptions, undefined, "/notes/");
   await expect(reviewer.getByTestId("notes")).toBeVisible();
   await expect(reviewer.getByRole("button", { name: "ملاحظة جديدة" })).toHaveCount(0);
 });
 
 test("نسخة جديدة تُعرض ولا تُفرض، ولا تمس المنتظر", async ({ browser, contextOptions }) => {
-  const [phone, phoneContext] = await open(browser, "sara", contextOptions);
+  const [phone, phoneContext] = await open(browser, "sara", contextOptions, undefined, "/notes/");
   await phone.reload(); // from here the service worker serves the page
   const worker = readFileSync("out/sw.js", "utf8");
   try {

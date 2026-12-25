@@ -1,10 +1,12 @@
+import hashlib
 import uuid
 
 import pytest
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
-from core.models import Membership, Role, Tenant, User
+from core import jobs
+from core.models import FeatureGrant, Membership, Role, Tenant, User
 from core.tenancy import tenant_context
 
 PASSWORD = "a long test password"
@@ -19,6 +21,25 @@ class Client(APIClient):
         response = self.post("/api/v1/sync/push", {"ops": list(ops)}, format="json")
         assert response.status_code == status, response.content
         return response.json().get("results")
+
+    def ask(self, method, path, body=None, status=200, **headers):
+        """A JSON request. A create gets an idempotency key unless the test gives one."""
+        headers = {"Idempotency-Key": str(uuid.uuid4())} | {k.replace("_", "-"): v for k, v in headers.items()}
+        response = getattr(self, method)(f"/api/v1/{path}", body, format="json", headers=headers)
+        assert response.status_code == status, (response.status_code, response.content.decode()[:500])
+        return response.json() if response["Content-Type"].startswith("application/json") else response.content
+
+    def upload(self, content, purpose="", status=200, key=None):
+        """The whole upload conversation. Returns (file id, the capture's id)."""
+        key = str(key or uuid.uuid7())
+        mark = hashlib.sha256(content).hexdigest()
+        start = self.ask(
+            "post", "uploads", {"size": len(content), "sha256": mark, "purpose": purpose}, 201, Idempotency_Key=key
+        )
+        for n in range(start["parts"]):
+            part = content[n * start["part_size"] : (n + 1) * start["part_size"]]
+            self.put(f"/api/v1/uploads/{start['id']}/parts/{n}", part, content_type="application/octet-stream")
+        return self.ask("post", f"uploads/{start['id']}/complete", status=status).get("file_id"), key
 
     def pull(self, scope="notes", since=0):
         response = self.get("/api/v1/sync/pull", {"scope": scope, "since": since})
@@ -49,7 +70,12 @@ def sign_in(db):
     tenants = {}
 
     def make(tenant="a", name="sara", role=Role.ADMIN, client_id=None):
-        home = tenants.get(tenant) or tenants.setdefault(tenant, Tenant.objects.create(name=tenant))
+        if tenant not in tenants:
+            tenants[tenant] = Tenant.objects.create(name=tenant)
+            with tenant_context(tenants[tenant].id):
+                for key in ("payments", "documents", "invoices"):
+                    FeatureGrant(key=key).save()
+        home = tenants[tenant]
         login = f"{name}@example.test"
         user = User.objects.filter(login=login).first() or User.objects.create_user(login, PASSWORD, name)
         with tenant_context(home.id):
@@ -71,3 +97,9 @@ def sign_in(db):
         return client
 
     return make
+
+
+@pytest.fixture
+def work(django_capture_on_commit_callbacks):
+    """Runs every waiting job, as the workers would."""
+    return jobs.run_all

@@ -33,7 +33,7 @@ export default function Preview() {
       <Banner action={<Button kind="secondary">حدّث الآن</Button>}>تتوفر نسخة أحدث من التطبيق.</Banner>
       <EmptyState action={<Button>ملاحظة جديدة</Button>}>لا ملاحظات بعد.</EmptyState>
       <Skeleton rows={1} />
-      <ConflictCard mine="الرف الثالث" server="الرف الرابع" onChoose={() => {}} />
+      <ConflictCard what="عدّل شخص آخر هذه الملاحظة قبل وصول تعديلك." mine="الرف الثالث" server="الرف الرابع" onChoose={() => {}} />
       <Button kind="secondary" onClick={() => setOpen(true)}>افتح مربع الحوار</Button>
       {open && <Dialog title="عنوان" onClose={() => setOpen(false)}><p>نص يشرح الفعل.</p><Button onClick={() => setOpen(false)}>حسناً</Button></Dialog>}
     </main>
