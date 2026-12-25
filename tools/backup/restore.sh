@@ -51,7 +51,7 @@ drill() {
   local media="$work/media"
   temporary="archivah_drill_$$"
   createdb "$temporary"
-  trap 'dropdb --if-exists --force "${temporary:?}" || true; clean' EXIT # only what this run made
+  trap 'code=$?; dropdb --if-exists --force "${temporary:?}" || true; finish drill "$code"' EXIT # only what this run made
   mkdir -p "$media"
   bring "$temporary" "$media" "$1"
   echo "drill passed"

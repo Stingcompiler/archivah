@@ -60,6 +60,32 @@ uv run python manage.py check_invariants                        # انكسار �
 
 مغلقة حتى تُجتاز G3. تُفتح بـ `ARCHIVAH_SELF_SIGNUP=1` مع `ARCHIVAH_PLATFORM_TENANT` (المؤسسة التي يُحوَّل إلى حسابها) و `ARCHIVAH_UNIT_PRICE_MINOR` و `ARCHIVAH_FREE_UNITS` و `ARCHIVAH_INDIVIDUAL_KEEP_DAYS`.
 
+## المراقبة
+
+أمر واحد يفحص الخادم ويخبر من يشغّله بما تغيّر. يشغّله cron كل خمس دقائق لا العمال، لأنهم مما يُراقَب:
+
+```
+*/5 * * * *  set -a; . /etc/archivah.env; cd /srv/archivah/server && uv run python manage.py watch
+```
+
+| الإعداد | المعنى |
+|---|---|
+| `ARCHIVAH_ALERT_EMAILS` | عناوين بريد تفصلها فواصل. معها `ARCHIVAH_SMTP_HOST` و `_PORT` و `_USER` و `_PASSWORD` و `_FROM` |
+| `ARCHIVAH_ALERT_URL` | عنوان يستقبل `{"text": "…"}` كما في Slack و Mattermost |
+| `ARCHIVAH_HEARTBEAT_URL` | عنوان في خدمة خارجية يُستدعى بعد كل فحص، وهي تنبّهك حين ينقطع |
+| `ARCHIVAH_WATCH_STATE` | ملف يحفظ ما أُبلغ عنه. الافتراضي `.local/watch.json` |
+
+يلزم البريد أو العنوان، وأحدهما يكفي. **الخادم المطفأ لا يستطيع أن يخبر أحداً، فلا يُكتشف إلا بخدمة النبض الخارجية.**
+
+```bash
+uv run python manage.py watch --test    # رسالة تجربة على كل القنوات
+uv run python manage.py watch --show    # الأرقام: الطوابير، وأقدم مهمة، ورفض المزامنة، والتعارضات المفتوحة، والقرص
+```
+
+ينبّه عند: توقف الموقع أو القاعدة أو Redis أو العمال، ومهام تأخرت أو فشلت نهائياً، وثابت مكسور، وقرص يمتلئ، وأخطاء متكررة، ورفض كثير في المزامنة، وفشل أعمال الليل أو النسخ الاحتياطي أو مرور 26 ساعة بلا أي منهما، ومرور 40 يوماً بلا تجربة استعادة. الحدود في أول `core/watch.py`.
+
+المشكلة تُرسل بعد رؤيتها في فحصين متتاليين، ثم مرة كل يوم ما دامت قائمة، ثم حين تنتهي. لا يحمل التنبيه أسماء ولا مبالغ ولا بيانات عملاء.
+
 ## النشر
 
 `ARCHIVAH_ENV=production` يجعل الإعدادات التالية إلزامية: `ARCHIVAH_SECRET_KEY` و `ARCHIVAH_HOSTS` و `ARCHIVAH_ORIGINS` و `ARCHIVAH_DB_*` و `ARCHIVAH_MEDIA`. يلزم معها `ARCHIVAH_REDIS_URL` لحد المحاولات وللمهام، و `ARCHIVAH_SITE` عنواناً للروابط. العنوان الواحد للتطبيق والخادم في `deploy/Caddyfile`. النسخ الاحتياطي في `tools/backup/README.md`.

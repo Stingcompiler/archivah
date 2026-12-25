@@ -83,9 +83,9 @@ def site(tmp_path):
 
 
 def contents(site, database):
-    """Every table's rows, but for those a restore changes on purpose."""
+    """Every table's rows, but for those a restore changes on purpose, and the note that the backup is done."""
     tables = site.sql("select tablename from pg_tables where schemaname = 'public' order by 1", database).split()
-    skip = {"django_session", "core_restoration", "core_auditentry"}
+    skip = {"django_session", "core_restoration", "core_auditentry", "core_pulse"}
     return {
         t: site.sql(f"select count(*), md5(string_agg(t::text, '|' order by t::text)) from {t} t", database)
         for t in tables if t not in skip
@@ -100,6 +100,14 @@ def schema(site, database):
 
 def files(folder):
     return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+
+def pulse(site, name):
+    """What monitoring sees: did it ever go well, and is the last word a failure?"""
+    return site.sql(
+        "select ok_at is not null, coalesce(failed_at > ok_at, failed_at is not null) "
+        f"from core_pulse where name = '{name}'"
+    )
 
 
 def test_everything_comes_back_and_nothing_is_written_over(site, tmp_path):
@@ -121,11 +129,14 @@ def test_everything_comes_back_and_nothing_is_written_over(site, tmp_path):
 
 
 def test_the_drill_leaves_nothing_and_finds_a_lost_file(site):
+    assert (pulse(site, "backup"), pulse(site, "drill")) == ("t|f", "")
     drills = "select count(*) from pg_database where datname like 'archivah_drill_%'"
     assert "drill passed" in site.run(TOOLS / "restore.sh", "drill")
     next(p for p in site.media.rglob("*") if p.is_file()).unlink()
     site.run(TOOLS / "backup.sh")
+    assert pulse(site, "drill") == "t|f"
     said = site.run(TOOLS / "restore.sh", "drill", code=1)
+    assert pulse(site, "drill") == "t|t"
     assert "1 files are missing or damaged" in said and "drill passed" not in said
     assert "drill passed" in site.run(TOOLS / "restore.sh", "drill", first(site))  # the earlier one is still whole
     assert not list(site.work.iterdir())
@@ -138,6 +149,7 @@ def first(site):
 
 def test_damage_and_a_wrong_password_are_failures(site):
     site.run(TOOLS / "backup.sh", code=1, RESTIC_PASSWORD="wrong")
+    assert pulse(site, "backup") == "t|t"
     site.run(TOOLS / "restore.sh", "drill", code=1, RESTIC_PASSWORD="wrong")
     for pack in (site.repository / "data").rglob("*"):
         if pack.is_file():
@@ -161,8 +173,11 @@ def test_a_failed_backup_is_not_taken_for_a_good_one(site):
     unreadable.chmod(0)
     assert "not complete" in site.run(TOOLS / "backup.sh", code=1)
     unreadable.chmod(0o600)
+    assert pulse(site, "backup") == "t|t"
+    site.run(TOOLS / "backup.sh")
+    assert pulse(site, "backup") == "t|f"
     assert "hours ago" in site.run(TOOLS / "backup.sh", "status")
-    assert first(site) == before
+    assert first(site) == before  # the good one was kept
 
 
 def test_what_production_refuses(site):

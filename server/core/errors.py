@@ -54,4 +54,7 @@ def not_found(request, exception=None):
 
 
 def server_error(request):
+    from .watch import count_fault
+
+    count_fault()
     return _plain("server_error", 500)

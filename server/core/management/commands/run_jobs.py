@@ -4,6 +4,7 @@ from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
 from core import jobs
+from core.models import pulse
 
 
 class Command(BaseCommand):
@@ -14,7 +15,11 @@ class Command(BaseCommand):
 
     def handle(self, *args, watch, **options):
         self.stdout.write(f"{jobs.run_all()} jobs")
+        seconds = 0
         while watch:
             time.sleep(1)
             close_old_connections()
+            if seconds % 20 == 0:
+                pulse("workers")
+            seconds += 1
             jobs.run_all()
