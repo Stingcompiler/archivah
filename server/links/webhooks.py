@@ -13,7 +13,7 @@ import time
 from datetime import timedelta
 from urllib.parse import urlsplit
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
@@ -33,6 +33,13 @@ def _box() -> Fernet:
 
 def seal(secret: str) -> str:
     return _box().encrypt(secret.encode()).decode()
+
+
+def opens(sealed: str) -> bool:
+    try:
+        return bool(_box().decrypt(sealed.encode()))
+    except InvalidToken:
+        return False
 
 
 class Refused(Exception):

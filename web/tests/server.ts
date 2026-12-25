@@ -1,4 +1,4 @@
-import type { Conflict, Note } from "@/lib/db";
+import type { Claim, Conflict, Note } from "@/lib/db";
 
 interface Op { op_id: string; type: string; entity_id: string; payload: Record<string, string>; created_at_device: string }
 type Outcome = "applied" | "conflict" | "rejected";
@@ -7,9 +7,12 @@ type Outcome = "applied" | "conflict" | "rejected";
 export class FakeServer {
   notes = new Map<string, Note>();
   conflicts = new Map<string, Conflict>();
+  claims = new Map<string, Claim>();
   ops = new Map<string, { outcome: Outcome; version: number | null }>();
   log: { scope: string; type: string; id: string }[] = [];
   user = { id: "u1", name: "سارة" };
+  epoch = "";
+  features: string[] = [];
   signedIn = true;
   received: Op[][] = [];
   /** "down": no answer at all. "lost": the work is done but the answer never arrives. */
@@ -18,13 +21,20 @@ export class FakeServer {
 
   session = () => ({
     signed_in: this.signedIn, csrf_token: "t", user: this.user, tenant: { id: "t1", name: "مؤسسة" }, device_id: "d1",
-    role: "admin", can_write: true, features: [],
+    role: "admin", can_write: true, features: this.features, epoch: this.epoch,
   });
 
   private write(id: string, body: string, version: number) {
     const now = "2026-12-25T08:00:00Z";
     this.notes.set(id, { id, body, version, author: "سارة", created_at_device: now, updated_at: now });
     this.log.push({ scope: "notes", type: "note", id });
+  }
+  private find = (id: string) => this.notes.get(id) ?? this.conflicts.get(id) ?? this.claims.get(id) ?? null;
+  /** The server as a backup would bring it back, under a new epoch. */
+  backup() {
+    const { notes, conflicts, claims, ops, log } = this;
+    const kept = structuredClone({ notes, conflicts, claims, ops, log });
+    return (epoch: string) => Object.assign(this, structuredClone(kept), { epoch });
   }
   /** Someone else's edit. */
   edit = (id: string, body: string) => this.write(id, body, this.notes.get(id)!.version + 1);
@@ -37,6 +47,11 @@ export class FakeServer {
       this.conflicts.set(c.id, { ...c, status: op.payload.choice === "mine" ? "kept_mine" : "took_server" });
       this.log.push({ scope: "conflicts:mine", type: "syncconflict", id: c.id });
       if (op.payload.choice === "mine") this.edit(c.entity_id, c.mine);
+      return "applied";
+    }
+    if (op.type === "claim.create" && this.features.includes("payments")) {
+      this.claims.set(op.entity_id, { ...op.payload, id: op.entity_id, number: this.claims.size + 1, version: 1 } as unknown as Claim);
+      this.log.push({ scope: "claims:mine", type: "paymentclaim", id: op.entity_id });
       return "applied";
     }
     const note = this.notes.get(op.entity_id);
@@ -64,7 +79,7 @@ export class FakeServer {
         const first = this.ops.get(op.op_id);
         const outcome = first?.outcome ?? this.apply(op);
         if (!first) this.ops.set(op.op_id, { outcome, version: outcome === "applied" ? this.notes.get(op.entity_id)?.version ?? null : null });
-        const entity = this.notes.get(op.entity_id) ?? this.conflicts.get(op.entity_id) ?? null;
+        const entity = this.find(op.entity_id);
         return { op_id: op.op_id, status: first ? "duplicate" : outcome, original: first?.outcome, entity, message_ar: "مرفوض" };
       });
       if (this.fail === "lost") throw new TypeError("network");
@@ -74,6 +89,6 @@ export class FakeServer {
     const scope = path.searchParams.get("scope");
     const rows = this.log.map((r, i) => ({ ...r, seq: i + 1 })).filter((r) => r.scope === scope && r.seq > since);
     return json({ more: false, next: rows.at(-1)?.seq ?? since, changes: rows.map((r) => ({
-      type: r.type, id: r.id, deleted: false, data: this.notes.get(r.id) ?? this.conflicts.get(r.id) })) });
+      type: r.type, id: r.id, deleted: false, data: this.find(r.id) })) });
   };
 }

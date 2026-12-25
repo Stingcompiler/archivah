@@ -146,6 +146,50 @@ async function scopes(): Promise<string[]> {
           ...(has("documents") ? (await followed()).map((id) => `batch:${id}`) : [])];
 }
 
+/** The server came back from a backup: it forgot its newest changes, and will use their numbers again. Everything is
+ *  asked for from the start. What this device alone may still have is put aside until the server has been asked. */
+type Aside = { type: "note" | "paymentclaim"; data: Note | Claim };
+const HOME = { note: "notes", paymentclaim: "claims:mine" };
+
+async function startOver(device: string, epoch: string) {
+  if (((await getMeta<string>("epoch")) ?? "") === epoch) return;
+  await keepFor(device, [db.outbox, db.entities, db.captures, db.lists], async () => {
+    const waiting = new Set((await db.outbox.toArray()).map((i) => i.entity_id));
+    const rows = (await db.entities.toArray()).filter((r) => !waiting.has(r.id));
+    // Every claim here is this person's own. Notes are everyone's: only what was written on this device.
+    const own = rows.filter((r) => r.type === "paymentclaim" || (r.type === "note" && r.synced_at));
+    await setMeta("aside", [...((await getMeta<Aside[]>("aside")) ?? []), ...own.map(({ type, data }) => ({ type, data }))]);
+    await db.entities.bulkDelete(rows.map((r) => [r.type, r.id] as [EntityType, string]));
+    await db.captures.toCollection().modify({ uploaded: false, sent: 0 }); // it may not have these any more
+    await db.lists.clear();
+    await db.meta.where("key").startsWith("since:").delete();
+    await setMeta("epoch", epoch);
+  });
+}
+
+/** Once the server has said everything it has, what it lost is sent again as new. The pictures are not here any more. */
+async function sendLost(device: string, pulled: string[]) {
+  if (!(await getMeta("aside"))) return;
+  await keepFor(device, [db.outbox, db.entities], async () => {
+    const aside = (await getMeta<Aside[]>("aside")) ?? [];
+    const ready = aside.filter((a) => pulled.includes(HOME[a.type]));
+    for (const { type, data } of ready) {
+      if (await db.entities.get([type, data.id])) continue;
+      if (type === "note") {
+        await db.entities.put({ type, id: data.id, data: { ...(data as Note), version: 0 } });
+        await enqueue("note.create", data.id, { body: (data as Note).body });
+      } else {
+        const c = data as Claim;
+        await db.entities.put({ type, id: c.id, data: { ...c, number: 0, status: "submitted", reason: "", file_id: null, version: 0 } });
+        await enqueue("claim.create", c.id, { payer_id: c.payer_id, payer_name: c.payer_name, account_id: c.account_id,
+          reference: c.reference, amount: c.amount, currency: c.currency, paid_on: c.paid_on, purpose: c.purpose, capture_id: null });
+      }
+    }
+    const left = aside.filter((a) => !ready.includes(a));
+    await (left.length ? setMeta("aside", left) : db.meta.delete("aside"));
+  });
+}
+
 async function refreshSession(): Promise<string> {
   const now = await api<{ signed_in: boolean } & SessionInfo>("/session");
   const known = await getMeta<SessionInfo>("session");
@@ -153,6 +197,7 @@ async function refreshSession(): Promise<string> {
   if (!now.signed_in || !known || now.user.id !== known.user.id || now.tenant.id !== known.tenant.id)
     throw new ApiError(401, "session_ended", "");
   await keepFor(known.device_id, [], () => setMeta("session", now));
+  await startOver(now.device_id, now.epoch ?? "");
   return now.device_id;
 }
 
@@ -162,14 +207,18 @@ async function syncOnce() {
     const device = await refreshSession();
     set({ connection: "online" });
     await push(device);
+    const pulled: string[] = [];
     for (const scope of await scopes()) {
       try {
         await pull(scope, device);
+        pulled.push(scope);
       } catch (why) {
         // A unit or a role that changed: the rest still syncs.
         if (!(why instanceof ApiError && why.status === 403)) throw why;
       }
     }
+    await sendLost(device, pulled);
+    await push(device);
     await keepFor(device, [], () => setMeta("last_sync", Date.now()));
   } catch (error) {
     if (error instanceof SignedOut) return; // someone signed out meanwhile: nothing of this sync is kept
