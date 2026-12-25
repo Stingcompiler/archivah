@@ -87,6 +87,7 @@ def world(sign_in, work):
 BODIES = {
     "accounts/<uuid:account_id>/active": {"active": False},
     "statements/<uuid:import_id>/columns": {"roles": []},
+    "statements/<uuid:import_id>/void": {"note": "x"},
     r"^claims/(?P<claim_id>[0-9a-f-]{36})/(?P<action>confirm|reject|reverse)$": {"version": 1, "note": "x"},
     "templates/<uuid:template_id>": {"name": "x", "fields": READY["certificate"]["fields"]},
     "batches/<uuid:batch_id>/lease": {"count": 1},

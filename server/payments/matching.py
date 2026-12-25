@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import timedelta
 
-from django.db.models import F, Q, Sum
+from django.db.models import Exists, F, OuterRef, Q, Sum
 from django.db.models.functions import Coalesce
 
 from core.events import emit
@@ -13,7 +13,7 @@ from core.invariants import halted
 from core.journal import audit, lock, record_change
 from core.models import tenant_settings
 
-from .models import ENDED, OPEN, BankTransaction, PaymentClaim, StatementImport
+from .models import ENDED, OPEN, BankTransaction, PaymentClaim, StatementImport, StatementLine
 
 S, R = PaymentClaim.Status, PaymentClaim.Reason
 
@@ -25,10 +25,16 @@ class Outcome:
     candidate: BankTransaction | None = None
 
 
-def with_free():
+def standing():
+    """Bank rows that a statement still vouches for. A row of a voided one comes back when another statement has it."""
+    lines = StatementLine.objects.filter(transaction=OuterRef("pk"), statement__status=StatementImport.Status.IMPORTED)
+    return BankTransaction.objects.filter(Exists(lines))
+
+
+def with_free(rows=None):
     """Rows with `free`: what is left of each to give."""
     used = Sum("allocations__amount", filter=Q(allocations__reversed_at=None))
-    return BankTransaction.objects.annotate(free=F("credit") - Coalesce(used, 0))
+    return (standing() if rows is None else rows).annotate(free=F("credit") - Coalesce(used, 0))
 
 
 def rows_for(claim: PaymentClaim):

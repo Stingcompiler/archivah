@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bar, closeAll, desktop, look, open, receipt, statement, today } from "./helpers";
+import { bar, bringFile, closeAll, desktop, look, open, receipt, statement, today } from "./helpers";
 
 test.afterEach(({ browser }) => closeAll(browser));
 
@@ -18,7 +18,7 @@ async function enter(page: Page, payer: string, reference: string, amount: strin
 }
 async function bring(page: Page, rows: [string, string, string, number][]) {
   await page.goto("/statements/");
-  await page.getByLabel("رفع كشف حساب").setInputFiles(statement(rows));
+  await bringFile(page, statement(rows));
 }
 let serial = 40_010_000 + Math.floor(Math.random() * 1e6) * 10;
 const next = () => String(++serial);
@@ -132,13 +132,13 @@ test("كشف بلا عناوين معروفة تُحدد أعمدته، وكشف
   const [desk] = await open(browser, "fatima", desktop, undefined, "/statements/");
   const csv = (rows: string[]) => ({ name: "كشف.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\n"), "utf8") });
   const day = today();
-  await desk.getByLabel("رفع كشف حساب").setInputFiles(csv(["س1,س2,س3,س4,س5", `${day},وارد,0,300.00,1300.00`, `${day},وارد,0,20.00,1320.00`]));
+  await bringFile(desk, csv(["س1,س2,س3,س4,س5", `${day},وارد,0,300.00,1300.00`, `${day},وارد,0,20.00,1320.00`]));
   await expect(desk.getByText("لم نتعرف على أعمدة هذا الملف")).toBeVisible();
   for (const [i, role] of ["date", "description", "debit", "credit", "balance"].entries())
     await desk.getByLabel(new RegExp(`^العمود ${i + 1}`)).selectOption(role);
   await desk.getByRole("button", { name: "متابعة" }).click();
   await expect(desk.getByText("مقبول").first()).toBeVisible();
-  await desk.getByLabel("رفع كشف حساب").setInputFiles(csv(
+  await bringFile(desk, csv(
     ["التاريخ,البيان,مدين,دائن,الرصيد", `${day},وارد,0,300.00,1300.00`, `${day},وارد,0,20.00,1999.00`]));
   await expect(desk.getByText("لا يطابق ما قبله").first()).toBeVisible();
 });
@@ -158,7 +158,7 @@ test("القبول: مؤسسة جديدة تُعِدّ نفسها دون مسا�
     buffer: Buffer.from("الرقم,الاسم,الهاتف\n2001,هالة محمد,0912000001\n2002,عادل آدم,\n", "utf8") });
   await expect(admin.getByText("أُضيف 2 وحُدّث 0.")).toBeVisible();
   await forward.click();
-  await admin.getByLabel("رفع كشف حساب").setInputFiles(statement([[today(), "وارد", "77012345", 250], [today(), "وارد", "77012346", 30]]));
+  await bringFile(admin, statement([[today(), "وارد", "77012345", 250], [today(), "وارد", "77012346", 30]]));
   await expect(admin.getByText("مقبول")).toBeVisible();
   await forward.click();
   const address = `nile-${Date.now()}`;
@@ -235,7 +235,7 @@ test("المراجع يرى ولا يقرر، وموظف الإدخال لا ي�
 
 test("تاريخ يُقرأ على وجهين يُسأل عنه مرة واحدة", async ({ browser }) => {
   const [desk] = await open(browser, "fatima", desktop, undefined, "/statements/");
-  await desk.getByLabel("رفع كشف حساب").setInputFiles(statement([["02/03/2026", "وارد", next(), 5], ["04/03/2026", "وارد", next(), 6]]));
+  await bringFile(desk, statement([["02/03/2026", "وارد", next(), 5], ["04/03/2026", "وارد", next(), 6]]));
   const question = desk.getByText(/ما معنى التاريخ/);
   await expect(question).toContainText("02/03/2026");
   await look(desk, "date-question");
@@ -243,7 +243,7 @@ test("تاريخ يُقرأ على وجهين يُسأل عنه مرة واحد�
   await expect(desk.getByText("مقبول").first()).toBeVisible();
   await expect(question).toHaveCount(0);
   await desk.reload();
-  await desk.getByLabel("رفع كشف حساب").setInputFiles(statement([["05/03/2026", "وارد", next(), 7], ["06/03/2026", "وارد", next(), 8]]));
+  await bringFile(desk, statement([["05/03/2026", "وارد", next(), 7], ["06/03/2026", "وارد", next(), 8]]));
   await expect(desk.getByText("مطالبات طابقت حركات").first()).toBeVisible();
   await expect(question).toHaveCount(0);
 });
@@ -280,4 +280,51 @@ test("ما كُتب في المطالبة يبقى إن أُغلق التطبي�
   await expect(again.getByTestId("mine").getByRole("listitem").filter({ hasText: reference })).toHaveCount(1);
   await again.goto("/pending/");
   await expect(again.getByText("لا شيء بانتظار الرفع.")).toBeVisible();
+});
+
+test("كشف رُفع خطأً يُبطل بسبب، ولا يُبطل وعليه مطالبة معتمدة", async ({ browser }) => {
+  const [desk] = await open(browser, "fatima", desktop);
+  const reference = next();
+  await enter(desk, "1002", reference, "31000");
+  await bring(desk, [[today(), "تحويل وارد", reference, 31000], [today(), "تحويل آخر", next(), 100]]);
+  await expect(desk.getByText("مقبول").first()).toBeVisible();
+  await desk.goto("/claims/");
+  await tab(desk, "مطابق").click();
+  await desk.getByLabel(/^بحث/).fill(reference);
+  await expect(desk.getByRole("table").getByRole("row")).toHaveCount(2);
+  await desk.getByRole("button", { name: "اعتماد المعروض (1)" }).click();
+  await desk.getByRole("dialog").getByRole("button", { name: "اعتماد 1" }).click();
+  await expect(desk.getByText("لا نتيجة لهذا البحث")).toBeVisible();
+
+  const first = desk.getByRole("table", { name: "كشوف الحساب" }).getByRole("link").first();
+  const asking = desk.getByRole("dialog", { name: "إبطال الكشف" });
+  await desk.goto("/statements/");
+  await first.click();
+  await desk.getByRole("button", { name: "إبطال الكشف" }).click();
+  await asking.getByLabel("السبب").fill("رُفع بالخطأ");
+  await look(desk, "statement-void");
+  await asking.getByRole("button", { name: "إبطال الكشف" }).click();
+  await expect(asking.getByRole("alert")).toContainText("ألغِ اعتمادها أولاً");
+
+  const mistaken = next();
+  await bring(desk, [[today(), "تحويل من حساب آخر", mistaken, 555], [today(), "تحويل آخر", next(), 100]]);
+  await expect(desk.getByText("مقبول").first()).toBeVisible();
+  await desk.goto("/statements/");
+  await first.click();
+  await desk.getByRole("button", { name: "إبطال الكشف" }).click();
+  await asking.getByRole("button", { name: "إبطال الكشف" }).click();
+  await expect(asking.getByRole("alert")).toHaveText("اكتب سبب القرار.");
+  await asking.getByLabel("السبب").fill("رُفع بالخطأ");
+  await asking.getByRole("button", { name: "إبطال الكشف" }).click();
+  await expect(desk.getByText(/أُبطل في .* بقرار من فاطمة\. السبب: رُفع بالخطأ/)).toBeVisible();
+  await expect(desk.getByRole("button", { name: "إبطال الكشف" })).toHaveCount(0);
+  await look(desk, "statement-voided");
+  await desk.goto("/transfers/");
+  await tab(desk, "الكل").click();
+  await desk.getByLabel(/^بحث/).fill(reference);
+  await desk.getByLabel(/^بحث/).press("Enter");
+  await expect(desk.getByRole("table").getByRole("row")).toHaveCount(2); // the statement that still stands
+  await desk.getByLabel(/^بحث/).fill(mistaken);
+  await desk.getByLabel(/^بحث/).press("Enter");
+  await expect(desk.getByText("لا نتيجة لهذا البحث")).toBeVisible();
 });

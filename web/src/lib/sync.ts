@@ -1,7 +1,7 @@
 import { api, ApiError, Unreachable } from "./api";
 import { capturesOf, tidyCaptures, uploadCapture } from "./captures";
-import { type Claim, type Conflict, db, type Doc, type EntityData, type EntityType, getMeta, keepFor, type Note,
-         type OutboxItem, pendingItems, type SessionInfo, setMeta, SignedOut } from "./db";
+import { type Claim, type Conflict, db, deviceNow, type Doc, type EntityData, type EntityType, getMeta, keepFor, type Note,
+         type OutboxItem, pendingItems, type SessionInfo, setMeta, SignedOut, wipe } from "./db";
 import { uuid7 } from "./uuid7";
 
 const BATCH = 50;
@@ -191,8 +191,12 @@ async function sendLost(device: string, pulled: string[]) {
 }
 
 async function refreshSession(): Promise<string> {
-  const now = await api<{ signed_in: boolean } & SessionInfo>("/session");
   const known = await getMeta<SessionInfo>("session");
+  const now = await api<{ signed_in: boolean; wipe?: boolean } & SessionInfo>(`/session${known ? `?device=${known.device_id}` : ""}`);
+  if (now.wipe && known) { // an admin said this device is lost
+    if ((await deviceNow()) === known.device_id) await wipe();
+    throw new SignedOut();
+  }
   // Another account may have signed in elsewhere in this browser: never send one user's work as another's.
   if (!now.signed_in || !known || now.user.id !== known.user.id || now.tenant.id !== known.tenant.id)
     throw new ApiError(401, "session_ended", "");

@@ -11,9 +11,13 @@ def i1_no_row_is_given_away_twice() -> int:
 
 
 def i2_confirmed_means_proven() -> int:
+    """Something is given to it, and every row it leans on is in a statement that still stands."""
     return count(
-        "select count(*) from payments_paymentclaim c where c.status = 'confirmed' and not exists "
-        "(select 1 from payments_allocation a where a.claim_id = c.id and a.reversed_at is null)"
+        "select count(*) from payments_paymentclaim c where c.status = 'confirmed' and (not exists "
+        "(select 1 from payments_allocation a where a.claim_id = c.id and a.reversed_at is null) or exists "
+        "(select 1 from payments_allocation a where a.claim_id = c.id and a.reversed_at is null and not exists "
+        "(select 1 from payments_statementline l join payments_statementimport s on s.id = l.statement_id "
+        "where l.transaction_id = a.transaction_id and s.status = 'imported')))"
     )
 
 

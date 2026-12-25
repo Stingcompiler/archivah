@@ -14,6 +14,7 @@ export class FakeServer {
   epoch = "";
   features: string[] = [];
   signedIn = true;
+  lost = ""; // the device an admin said is lost
   received: Op[][] = [];
   /** "down": no answer at all. "lost": the work is done but the answer never arrives. */
   fail: "down" | "lost" | "portal" | null = null;
@@ -70,7 +71,8 @@ export class FakeServer {
     if (this.fail === "portal") return new Response("<html>login to wifi</html>");
     const path = new URL(url, "http://x");
     const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
-    if (path.pathname.endsWith("/session")) return json(this.session());
+    if (path.pathname.endsWith("/session"))
+      return json({ ...this.session(), wipe: !this.signedIn && Boolean(this.lost) && path.searchParams.get("device") === this.lost });
     if (!this.signedIn) return json({ code: "session_ended", message_ar: "" }, 401);
     if (path.pathname.endsWith("/sync/push")) {
       const { ops } = JSON.parse(String(init.body)) as { ops: Op[] };

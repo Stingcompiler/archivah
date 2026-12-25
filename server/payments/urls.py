@@ -8,6 +8,7 @@ urlpatterns = [
     path("statements", api.Statements.as_view()),
     path("statements/<uuid:import_id>", api.StatementState.as_view()),
     path("statements/<uuid:import_id>/columns", api.StatementColumns.as_view()),
+    path("statements/<uuid:import_id>/void", api.VoidStatement.as_view()),
     path("claims", api.Claims.as_view()),
     path("claims/confirm", api.ConfirmMany.as_view()),
     path("claims/<uuid:claim_id>", api.Claim.as_view()),

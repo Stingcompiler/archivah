@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import { has } from "@/lib/access";
 import { api } from "@/lib/api";
+import { useSession } from "@/lib/hooks";
 import { useAction, useRemote } from "@/lib/remote";
 import { dateTime } from "@/lib/text";
 import { CopyText } from "../CopyText";
 import { Button, Card, Checkbox, Confirm, Input, Problem, Skeleton } from "../ui";
 
-interface Key { id: string; name: string; starts_with: string; can_read_transactions: boolean; last_used_at: string | null }
+interface Key { id: string; name: string; starts_with: string; can_read_transactions: boolean; can_read_documents: boolean; last_used_at: string | null }
 interface Hooks {
   endpoints: { id: string; url: string; events: string[] }[];
   failed: { id: string; event: string; answer: string; tries: number; at: string }[];
@@ -21,6 +23,8 @@ export function Keys() {
   const { data, error, reload } = useRemote<{ keys: Key[] }>("/keys");
   const [name, setName] = useState("");
   const [rows, setRows] = useState(false);
+  const [papers, setPapers] = useState(false);
+  const session = useSession();
   const [made, setMade] = useState<string>();
   const [ending, setEnding] = useState<Key>();
   const add = useAction(), end = useAction();
@@ -31,13 +35,15 @@ export function Keys() {
         <form className="flex flex-col gap-4 md:items-start" onSubmit={(e) => {
           e.preventDefault();
           void add.run(async () => {
-            setMade((await api<{ key: string }>("/keys", { method: "POST", body: { name, can_read_transactions: rows } })).key);
-            setName(""); setRows(false);
+            setMade((await api<{ key: string }>("/keys", { method: "POST", body: { name, can_read_transactions: rows, can_read_documents: papers } })).key);
+            setName(""); setRows(false); setPapers(false);
             await reload();
           });
         }}>
           <Input label="اسم النظام" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
           <Checkbox checked={rows} onChange={(e) => setRows(e.target.checked)}>يقرأ حركات كشف الحساب أيضاً</Checkbox>
+          {session && has(session, "documents") && (
+            <Checkbox checked={papers} onChange={(e) => setPapers(e.target.checked)}>يقرأ سجلات المستندات المعتمدة أيضاً</Checkbox>)}
           <Problem>{add.error}</Problem>
           <Button type="submit" busy={add.busy}>إنشاء المفتاح</Button>
         </form>
@@ -50,7 +56,7 @@ export function Keys() {
           {data?.keys.map((k) => (
             <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line py-2">
               <span><span className="block font-medium">{k.name}</span><span className="block text-small text-ink-muted"><bdi dir="ltr">{k.starts_with}…</bdi>
-                {" · "}{k.last_used_at ? `آخر استعمال ${dateTime(k.last_used_at)}` : "لم يُستعمل"}{k.can_read_transactions && " · يقرأ الحركات"}</span></span>
+                {" · "}{k.last_used_at ? `آخر استعمال ${dateTime(k.last_used_at)}` : "لم يُستعمل"}{k.can_read_transactions && " · يقرأ الحركات"}{k.can_read_documents && " · يقرأ المستندات"}</span></span>
               <Button kind="danger" onClick={() => setEnding(k)}>إلغاء</Button>
             </li>
           ))}

@@ -175,3 +175,23 @@ def test_production_needs_its_secrets(missing):
         },
     )
     assert result.returncode and f"{missing} is required" in result.stderr
+
+
+def test_a_lost_device_is_told_to_erase_itself(sign_in):
+    admin, phone, other = sign_in(name="omar"), sign_in(name="sara"), sign_in(name="huda", role=Role.REVIEWER)
+
+    def asks(who, device_id):
+        return who.get(f"{API}/session", {"device": device_id}).json().get("wipe", False)
+
+    listed = lambda: {d["id"]: d for d in admin.get(f"{API}/devices").json()["devices"]}  # noqa: E731
+    assert not asks(phone, phone.device_id)
+    admin.post(f"{API}/devices/{phone.device_id}/revoke", {"wipe": True}, format="json")
+    assert listed()[phone.device_id]["wipe"] and listed()[phone.device_id]["wipe_told_at"] is None
+    assert asks(phone, phone.device_id)
+    assert asks(APIClient(), phone.device_id)  # also when its session is long over
+    assert listed()[phone.device_id]["wipe_told_at"]
+
+    # Ended without the word "lost": nothing is erased, and it leaves the list.
+    admin.post(f"{API}/devices/{other.device_id}/revoke")
+    assert not asks(other, other.device_id) and other.device_id not in listed()
+    assert not asks(APIClient(), "nonsense") and not asks(APIClient(), str(uuid.uuid7()))

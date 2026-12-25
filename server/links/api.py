@@ -22,6 +22,7 @@ def missing():
 class KeyData(serializers.Serializer):
     name = serializers.CharField(max_length=120)
     can_read_transactions = serializers.BooleanField(default=False)
+    can_read_documents = serializers.BooleanField(default=False)
 
 
 class Keys(TenantView):
@@ -37,6 +38,7 @@ class Keys(TenantView):
                         "name": k.name,
                         "starts_with": f"ak_{k.prefix}",
                         "can_read_transactions": k.can_read_transactions,
+                        "can_read_documents": k.can_read_documents,
                         "last_used_at": k.last_used_at,
                     }
                     for k in rows

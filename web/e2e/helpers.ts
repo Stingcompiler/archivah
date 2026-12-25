@@ -90,3 +90,10 @@ export async function look(page: Page, name: string) {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 }
 
+
+/** The button works once the account is known. The hidden input would take a file before that, and a person cannot. */
+export async function bringFile(page: Page, file: ReturnType<typeof statement>) {
+  const input = page.getByLabel("رفع كشف حساب");
+  await expect(input).toBeEnabled();
+  await input.setInputFiles(file);
+}
