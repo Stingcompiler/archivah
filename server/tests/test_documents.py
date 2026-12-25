@@ -342,6 +342,18 @@ def test_an_invoice_must_add_up(desk, engines):
     assert [c.value for c in book["الأصناف"][2]] == [1, "ورق", 3, 1500.5, 4501.5]
 
 
+def test_a_table_read_as_one_line():
+    head = "فاتورة رقم 4471 الصنف الكمية السعر الإجمالي "
+    good = head + "ورق A4 ١٢ 1500.50 18,006.00 حبر أسود 3 9000 27000 الإجمالي: 45006"
+    assert json.loads(processing.table_items(good)) == [
+        line("ورق A4", "12", "1500.5", "18006"),
+        line("حبر أسود", "3", "9000", "27000"),
+    ]
+    assert processing.table_items(good.replace("27000", "27001")) == ""  # one wrong row, so none is trusted
+    assert processing.table_items(head + "ورق 2 3 6 حبر 9000 الإجمالي: 9006") == ""  # a row with a missing number
+    assert processing.table_items("ورق 2 3 6") == ""
+
+
 # The web app checks the same cases (web/tests/fields.test.ts), so the two never drift apart.
 SHARED = json.loads(Path(__file__).with_name("field_rules.json").read_text("utf-8"))
 

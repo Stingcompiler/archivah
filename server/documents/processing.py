@@ -64,6 +64,34 @@ def printed_text(page: Page) -> str:
     return text if letters >= 40 and "\ufffd" not in text else ""
 
 
+_NUMBER = r"[\d٠-٩][\d٠-٩.,٫٬]*"
+_FLAT_HEAD = re.compile(
+    r"(?:الصنف|البيان|الوصف)\s+(?:الكمي[ةه]|العدد)\s+(?:السعر|سعر الوحد[ةه])\s+"
+    r"(?:الإجمالي|الاجمالي|المبلغ|القيم[ةه])\s+"
+)
+_FLAT_ROW = re.compile(rf"(\S.*?)\s+({_NUMBER})\s+({_NUMBER})\s+({_NUMBER})(?:\s+|$)")
+_FLAT_END = re.compile(r"$|(?:الإجمالي|الاجمالي|المجموع|المبلغ|الضريب[ةه]|الخصم)")
+
+
+def flat_items(text: str) -> str:
+    """A table that came as one run of words. Each row proves itself: quantity times price is its total.
+    If one does not, or something is left that is not a row, a person types them all."""
+    text = re.sub(r"\s+", " ", text)
+    if not (head := _FLAT_HEAD.search(text)):
+        return ""
+    at, found = head.end(), []
+    while not _FLAT_END.match(text, at):
+        if not (row := _FLAT_ROW.match(text, at)):
+            return ""
+        name, *amounts = row.groups()
+        qty, price, total = (rules.number(a) for a in amounts)
+        if None in (qty, price, total) or qty * price != total:
+            return ""
+        found.append({"name": name, "qty": amounts[0], "price": amounts[1], "total": amounts[2]})
+        at = row.end()
+    return rules.normal(T.ITEMS, json.dumps(found, ensure_ascii=False)) if found else ""
+
+
 def table_items(text: str) -> str:
     """Invoice lines, when the engine wrote the table as a table. Otherwise a person types them."""
     if "<tr" in text:
@@ -82,7 +110,7 @@ def table_items(text: str) -> str:
         if "name" in at and "total" in at:
             break
     else:
-        return ""
+        return flat_items(text)
     found = []
     for row in rows[start + 1 :]:
         if len(row) != len(rows[start]) or set("".join(row)) <= set("-: "):
