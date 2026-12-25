@@ -130,6 +130,16 @@ def test_3_the_same_rows_never_enter_twice(desk, tmp_path):
     assert run()["I5"] == 0
 
 
+def test_known_rows_with_other_references_are_told(desk):
+    first = desk.bring(xlsx(ROWS))
+    row = desk.bring(xlsx([{**ROWS[0], "ref": "90019999999", "desc": "وارد"}, *ROWS[1:]]))
+    assert row["rows_new"] == 0
+    assert [w for w in row["warnings"] if w not in first["warnings"]] == [
+        "حركات تساوي حركات سابقة في التاريخ والمبلغ والرصيد وتخالفها في رقم العملية، فلم تُضف: 1. تأكد من الملف والحساب"
+    ]
+    assert not BankTransaction.unscoped.filter(tokens__contains=["90019999999"]).exists()
+
+
 def test_two_equal_rows_in_one_statement_are_both_real(desk):
     base = {"text": "رسوم", "ref": "1", "date": date(2026, 11, 3)}
     rows = [base | {"debit": d, "credit": c, "balance": b} for d, c, b in

@@ -4,6 +4,7 @@ import io
 import json
 import threading
 from datetime import timedelta
+from pathlib import Path
 
 import openpyxl
 import pypdfium2
@@ -341,16 +342,14 @@ def test_an_invoice_must_add_up(desk, engines):
     assert [c.value for c in book["الأصناف"][2]] == [1, "ورق", 3, 1500.5, 4501.5]
 
 
+# The web app checks the same cases (web/tests/fields.test.ts), so the two never drift apart.
+SHARED = json.loads(Path(__file__).with_name("field_rules.json").read_text("utf-8"))
+
+
 @pytest.mark.parametrize(
     ("kind", "rules", "value", "broken"),
-    [
-        ("number", {}, "١٢٫٥", False), ("number", {}, "12a", True), ("number", {"max": "100"}, "101", True),
-        ("number", {"digits": 4}, "0123", False), ("date", {}, "31/02/2026", True), ("date", {}, "3 مايو 2026", False),
-        ("choice", {"options": ["أ"]}, "ب", True), ("text", {"required": True}, "", True), ("text", {}, "", False),
-        ("items", {}, json.dumps([line("x", "2", "3", "6")]), False),
-        ("items", {}, json.dumps([line("x", "2", "3", "7")]), True), ("items", {}, "x", True),
-    ],
-)  # fmt: skip
+    [*SHARED, ("date", {}, "31/02/2026", True), ("date", {}, "3 مايو 2026", False)],
+)
 def test_field_rules(kind, rules, value, broken):
     assert fields.broken(kind, rules, value) is broken
 

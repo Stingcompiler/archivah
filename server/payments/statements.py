@@ -116,7 +116,7 @@ def bring_in(import_id) -> None:
     ordered = st.rows[::-1] if st.newest_first else st.rows
     with transaction.atomic():
         lock("payments")
-        lines, new, seen = [], [], Counter()
+        lines, new, seen, unlike = [], [], Counter(), 0
         first = min(r.date for r in ordered)
         have = {
             (t.date, t.debit, t.credit, t.balance, t.occurrence): t
@@ -125,11 +125,15 @@ def bring_in(import_id) -> None:
         for r in ordered:
             same = (r.date, r.debit, r.credit, r.balance)
             seen[same] += 1
-            if (known := have.get((*same, seen[same]))) is None:
+            marks = tokens(r.reference, f"{r.description}\n{r.other}")
+            if known := have.get((*same, seen[same])):
+                # What is kept is never replaced. But another reference may mean an edited file or the wrong account.
+                unlike += bool(marks and known.tokens and not set(marks) & set(known.tokens))
+            else:
                 known = BankTransaction(
                     tenant_id=row.tenant_id, account=row.account, date=r.date, debit=r.debit, credit=r.credit,
                     balance=r.balance, occurrence=seen[same], description=pdf.clean(r.description),
-                    reference=pdf.clean(r.reference), tokens=tokens(r.reference, f"{r.description}\n{r.other}"),
+                    reference=pdf.clean(r.reference), tokens=marks,
                 )  # fmt: skip
                 new.append(known)
             lines.append(known)
@@ -142,7 +146,10 @@ def bring_in(import_id) -> None:
             batch_size=1000,
         )
         row.status = StatementImport.Status.IMPORTED
-        row.warnings = st.warnings
+        row.warnings = st.warnings + (
+            [f"حركات تساوي حركات سابقة في التاريخ والمبلغ والرصيد وتخالفها في رقم العملية، فلم تُضف: {unlike}. "
+             "تأكد من الملف والحساب"] if unlike else []
+        )  # fmt: skip
         row.period_from, row.period_to = st.period
         row.opening_balance = ordered[0].balance - ordered[0].credit + ordered[0].debit
         row.closing_balance = ordered[-1].balance

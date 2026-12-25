@@ -66,6 +66,7 @@ if redis := os.environ.get("ARCHIVAH_REDIS_URL"):
 CELERY_BROKER_URL = os.environ.get("ARCHIVAH_REDIS_URL", "")
 if not DEBUG and not CELERY_BROKER_URL:
     raise ImproperlyConfigured("ARCHIVAH_REDIS_URL is required in production")
+CELERY_TASK_DEFAULT_QUEUE = "default"
 CELERY_TASK_IGNORE_RESULT = True
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_TASK_ACKS_LATE = True
