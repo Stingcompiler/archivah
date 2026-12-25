@@ -18,7 +18,8 @@ export async function open(browser: Browser, name: string, options = {}, tenant?
   const page = await context.newPage();
   await signIn(page, name, tenant);
   // From here the app can open without a network.
-  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  if ((options as { serviceWorkers?: string }).serviceWorkers !== "block")
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   return [page, context];
 }
 

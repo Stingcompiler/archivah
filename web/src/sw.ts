@@ -10,6 +10,9 @@ declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: { url: string; r
 precacheAndRoute(self.__WB_MANIFEST, { directoryIndex: "index.html", ignoreURLParametersMatching: [/^_rsc$/] });
 cleanupOutdatedCaches();
 
+// From the first visit on: a page opened before the worker was ready would lose its files when the network goes.
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener("message", (event) => {
   if (event.data === "use-new-version") void self.skipWaiting();
 });

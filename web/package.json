@@ -9,7 +9,8 @@
     "build": "npm run assets && next build && node scripts/build-sw.mjs && node scripts/check-output.mjs",
     "typecheck": "npm run assets && next typegen && tsc --noEmit",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test --project=phone",
+    "e2e:safari": "E2E_SLOT=1 playwright test --project=iphone"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

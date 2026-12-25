@@ -32,19 +32,24 @@ for (const [size, options] of [["360", {}], ["1280", desktop]] as const)
 
       const [page, own] = await open(browser, "sara", context);
       const problems: string[] = [];
-      page.on("console", (m) => { if (m.type() === "error" && !/ERR_INTERNET_DISCONNECTED/.test(m.text())) problems.push(m.text()); });
+      let airplane = false; // each engine words a failed request its own way; only expected ones are skipped
+      const setOffline = async (on: boolean) => { if (on) airplane = true; await own.setOffline(on); if (!on) airplane = false; };
+      page.on("console", (m) => {
+        if (m.type() !== "error" || (airplane && m.location().url.includes("/api/v1/"))) return;
+        problems.push(`${m.text()} ${m.location().url}`);
+      });
       page.on("pageerror", (e) => problems.push(e.message));
       const place = `الرف الأول ${tag}`;
       await write(page, place);
       await expect(notes(page, place)).toContainText("تمت المزامنة");
       const [other] = await open(browser, "mona", { ...context });
-      await own.setOffline(true);
+      await setOffline(true);
       await rewrite(page, place, `الرف الثالث ${tag}`);
       await rewrite(other, place, `الرف الرابع ${tag}`);
       await expect(notes(other, `الرف الرابع ${tag}`)).toContainText("تمت المزامنة");
-      await own.setOffline(false);
+      await setOffline(false);
       await expect(notes(page, `الرف الرابع ${tag}`)).toContainText("تعارض");
-      await own.setOffline(true);
+      await setOffline(true);
       await write(page, `ملاحظة طويلة من المخزن الثاني فيها رقم 0912345678 وكلمة إنجليزية Transaction ${tag} لنرى أين ينكسر السطر`);
       await check(page, `notes-${tag}`);
       await page.getByRole("button", { name: "ملاحظة جديدة" }).click();

@@ -10,7 +10,7 @@ from django.core.management import call_command  # noqa: E402
 from core.models import Membership, Role, Tenant, User  # noqa: E402
 from core.tenancy import tenant_context  # noqa: E402
 
-assert settings.DEBUG and settings.DATABASES["default"]["NAME"] == "archivah_e2e"
+assert settings.DEBUG and settings.DATABASES["default"]["NAME"].startswith("archivah_e2e")
 call_command("flush", interactive=False, verbosity=0)
 PASSWORD = "browser tests only"
 for tenant, people in {

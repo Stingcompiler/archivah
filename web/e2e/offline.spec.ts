@@ -40,7 +40,8 @@ test("القبول: ملاحظة في وضع الطيران تظهر على ال
 });
 
 test("انقطاع بعد وصول الملاحظة وقبل وصول الرد لا يكررها", async ({ browser, contextOptions }) => {
-  const [phone] = await open(browser, "sara", contextOptions);
+  // Without the worker: WebKit does not let a test catch the requests of a page that has one.
+  const [phone] = await open(browser, "sara", { ...contextOptions, serviceWorkers: "block" });
   let lost = 0;
   await phone.route("**/api/v1/sync/push", async (route) => {
     if (lost++) return route.continue();
@@ -81,7 +82,8 @@ test("التعارض يعرض القيمتين ويختار المستخدم، �
   await expect(notes(desk, "الرف الرابع")).toHaveCount(0);
 });
 
-test("المزامنة في الخلفية ترفع المنتظر والتطبيق مغلق", async ({ browser, contextOptions }) => {
+test("المزامنة في الخلفية ترفع المنتظر والتطبيق مغلق", async ({ browser, browserName, contextOptions, baseURL }) => {
+  test.skip(browserName !== "chromium", "iPhone has no background sync (ARCHITECTURE 4.8)");
   const [phone, phoneContext] = await open(browser, "sara", contextOptions);
   await phoneContext.setOffline(true);
   await write(phone, "رفع في الخلفية");
@@ -94,7 +96,7 @@ test("المزامنة في الخلفية ترفع المنتظر والتطب�
   await phone.goto("about:blank");
   await phoneContext.setOffline(false);
   await cdp.send("ServiceWorker.dispatchSyncEvent", {
-    origin: "http://localhost:8090", registrationId, tag: "outbox", lastChance: false });
+    origin: baseURL!, registrationId, tag: "outbox", lastChance: false });
   const [desk] = await open(browser, "omar", desktop, main);
   await expect(async () => {
     await desk.reload();
