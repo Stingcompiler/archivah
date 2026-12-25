@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import type { DocField } from "@/lib/db";
 import { type Item, itemsOf, type TemplateField } from "@/lib/fields";
-import { flags } from "@/lib/labels";
+import { flags, settled } from "@/lib/labels";
 import { Button, Input, Select, StatusTag, Textarea } from "./ui";
 
 const LINE: Item = { name: "", qty: "", price: "", total: "" };
@@ -37,7 +37,7 @@ export function ItemsEditor({ value, disabled, onChange }: { value: string; disa
 export function ReviewField({ field, number, rules, flag, value, disabled, onFocus, onChange }: {
   field: DocField; number: number; rules?: TemplateField["rules"]; flag: DocField["flag"]; value: string; disabled: boolean;
   onFocus: () => void; onChange: (value: string) => void }) {
-  const [tone, text] = flags[flag];
+  const [tone, text] = flag ? flags[flag] : settled(value, field.read_value);
   const long = field.type === "text" && (field.key.startsWith("page-") || field.read_value.length > 80);
   const props = { label: `${number}. ${field.label}`, value, disabled, onFocus };
   const change = (e: { target: { value: string } }) => onChange(e.target.value);

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Entrance } from "@/components/Entrance";
 import { Button, Input, Problem, Skeleton } from "@/components/ui";
+import { homeOf } from "@/lib/access";
 import { api, reasonOf } from "@/lib/api";
 import { signIn } from "@/lib/session";
 import { useAction } from "@/lib/remote";
@@ -35,8 +36,7 @@ export default function Join() {
   const join = () => run(async () => {
     const { login, tenant_id } = await api<{ login: string; tenant_id: string }>("/public/invitations/accept", {
       method: "POST", body: { token, password } });
-    await signIn(login, password, tenant_id);
-    router.replace("/");
+    router.replace(homeOf(await signIn(login, password, tenant_id)));
   });
 
   return (
