@@ -21,3 +21,16 @@ __pycache__/
 *.pyc
 .venv/
 node_modules/
+
+# التطوير المحلي: قاعدة البيانات والملفات المرفوعة ونواتج البناء
+/.local/
+/server/media/
+/web/.next/
+/web/out/
+/web/next-env.d.ts
+/web/test-results/
+/web/playwright-report/
+*.tsbuildinfo
+# تُنسخ من design/ و brand/ عند البناء
+/web/src/generated/
+/web/public/

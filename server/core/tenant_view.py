@@ -1,0 +1,27 @@
+"""The base of every endpoint that touches tenant data."""
+
+from rest_framework.views import APIView
+
+from .auth import Actor, HasRole
+from .tenancy import enter_tenant, leave_tenant
+
+
+class TenantView(APIView):
+    """Its queries see one tenant only (R9)."""
+
+    permission_classes = [HasRole]
+
+    def dispatch(self, request, *args, **kwargs):
+        token = enter_tenant(None)
+        try:
+            return super().dispatch(request, *args, **kwargs)
+        finally:
+            leave_tenant(token)
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        enter_tenant(request.auth.tenant.id)
+
+    @property
+    def actor(self) -> Actor:
+        return self.request.auth
