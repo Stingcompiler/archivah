@@ -11,7 +11,7 @@ import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pdfplumber
@@ -257,6 +257,19 @@ def parse_date(text: str, month_first: bool = False) -> date | None:
     return None
 
 
+def date_order(texts: list[str]) -> str:
+    """Which of 03/04 is the day. "either" when every date can be read both ways and the two readings differ:
+    then nothing in the file can tell. Empty when it makes no difference, as in 2026-04-03."""
+    latest = date.today() + timedelta(days=2)  # a movement in the future proves a wrong reading
+    day, month = [parse_date(t) for t in texts], [parse_date(t, True) for t in texts]
+    day_ok, month_ok = (all(d and d <= latest for d in found) for found in (day, month))
+    if day_ok and month_ok:
+        return "" if day == month else "either"
+    if not day_ok and (month_ok or not all(day) and all(month)):
+        return "month"
+    return "day"
+
+
 def looks_like_date(text: str) -> bool:
     return bool(parse_date(text) or parse_date(text, month_first=True))
 
@@ -299,6 +312,8 @@ class Statement:
     columns: list[str] = field(default_factory=list)
     headers: list[str] = field(default_factory=list)
     method: str = ""
+    date_order: str = ""  # see date_order()
+    unsure_dates: list[list[str]] = field(default_factory=list)  # as printed, day first, month first
     rows: list[Row] = field(default_factory=list)
     newest_first: bool = False
     links_checked: int = 0
@@ -476,12 +491,8 @@ def _from_words(pdf) -> tuple[list[str], list[str], list[RawRow]]:
 # --------------------------------------------------------------- raw to rows
 
 
-def _build(raw: list[RawRow]) -> tuple[list[Row | Marker], int | None, list[str]]:
+def _build(raw: list[RawRow], month_first: bool) -> tuple[list[Row | Marker], int | None, list[str]]:
     """Return (rows and markers in document order, closing balance, problems)."""
-    dates = [r.cells["date"] for r in raw if looks_like_date(r.cells.get("date", ""))]
-    day_first_ok = all(parse_date(d) for d in dates)
-    month_first = not day_first_ok and all(parse_date(d, True) for d in dates)
-
     items: list[Row | Marker] = []
     closing: int | None = None
     problems: list[str] = []
@@ -598,13 +609,17 @@ def _labelled_balance(lines: list[str], words: tuple[str, ...]) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
-def _attempt(st: Statement, method: str, extracted, text_lines: list[str]) -> Statement:
+def _attempt(st: Statement, method: str, extracted, text_lines: list[str], order: str = "") -> Statement:
     roles, headers, raw = extracted
     out = Statement(path=st.path, pages=st.pages, method=method, columns=roles, headers=headers)
     if not roles:
         out.problems.append("لم يُعثر على رأس جدول فيه التاريخ والرصيد والمبالغ")
         return out
-    items, closing, row_problems = _build(raw)
+    dates = [r.cells["date"] for r in raw if looks_like_date(r.cells.get("date", ""))]
+    out.date_order = date_order(dates)
+    if out.date_order == "either":
+        out.unsure_dates = [[d, str(parse_date(d)), str(parse_date(d, True))] for d in dict.fromkeys(dates)]
+    items, closing, row_problems = _build(raw, (order if out.date_order == "either" else out.date_order) == "month")
     out.rows = [i for i in items if isinstance(i, Row)]
     out.problems += row_problems
     if not out.rows:
@@ -659,7 +674,8 @@ def _attempt(st: Statement, method: str, extracted, text_lines: list[str]) -> St
     return out
 
 
-def read_statement(path: Path) -> Statement:
+def read_statement(path: Path, order: str = "") -> Statement:
+    """`order` is "day" or "month": what comes first in dates that can be read both ways."""
     st = Statement(path=path)
     try:
         pdf = pdfplumber.open(path)
@@ -686,8 +702,8 @@ def read_statement(path: Path) -> Statement:
             return st
 
         attempts = [
-            _attempt(st, "ruled", _from_ruled(pdf), text_lines),
-            _attempt(st, "words", _from_words(pdf), text_lines),
+            _attempt(st, "ruled", _from_ruled(pdf), text_lines, order),
+            _attempt(st, "words", _from_words(pdf), text_lines, order),
         ]
     # The balance chain is the judge: a method that satisfies it read the file right.
     best = min(attempts, key=lambda a: (not a.ok, len(a.breaks) if a.rows else 10**9, -len(a.rows)))

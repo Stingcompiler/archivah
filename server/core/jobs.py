@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -19,6 +20,22 @@ HELD = timedelta(minutes=15)  # a worker that dies gives its job back after this
 
 class GiveUp(Exception):
     """Trying again would not help."""
+
+
+class Lost(Exception):
+    """Another worker has the job now. What this one still holds must not be written."""
+
+
+_mine: ContextVar[tuple | None] = ContextVar("job", default=None)  # (id, attempt)
+
+
+def still_mine() -> None:
+    """Long work calls this between its steps, inside the transaction that keeps each: it renews the hold."""
+    if (held := _mine.get()) is None:
+        return
+    until = timezone.now() + HELD
+    if not Job.unscoped.filter(id=held[0], attempts=held[1], status=Job.Status.RUNNING).update(locked_until=until):
+        raise Lost
 
 
 @dataclass(frozen=True)
@@ -74,17 +91,31 @@ def run(job_id) -> bool:
         return False
     row = Job.unscoped.get(id=job_id)
     kind = kinds[row.kind]
+    token = _mine.set((row.id, row.attempts))
+    try:
+        return _run(row, kind)
+    except Lost:
+        log.warning("job %s %s: another worker has it", row.kind, row.id)
+        return True
+    finally:
+        _mine.reset(token)
+
+
+def _run(row: Job, kind: Kind) -> bool:
     with tenant_context(row.tenant_id):
         error, final = "", False
         try:
             if row.attempts > len(kind.delays) + 1:  # it took its worker down each time
                 raise GiveUp("worker_lost")
             kind.run(row.entity_id)
+        except Lost:
+            raise
         except GiveUp as why:
             error, final = str(why)[:200] or "given_up", True
         except Exception as why:
             error, final = type(why).__name__, row.attempts > len(kind.delays)
             log.warning("job %s %s failed: %s", row.kind, row.id, error, exc_info=settings.DEBUG)
+        still_mine()
         if not error:
             row.status, row.finished_at = Job.Status.DONE, timezone.now()
         elif final:

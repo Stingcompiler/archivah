@@ -1,5 +1,6 @@
 """Files: resumable upload, cleaning, and short-lived links (ARCHITECTURE 4.6 and 9)."""
 
+import codecs
 import hashlib
 import io
 import tempfile
@@ -141,7 +142,8 @@ def _table_kind(content: bytes) -> str:
             if sum(i.file_size for i in inside.infolist()) > 200 * 1024 * 1024:
                 raise ValueError("too large when opened")
         return XLSX
-    if b"\0" in content or not content.strip():
+    marked = content[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)  # Excel's "Unicode text"
+    if (b"\0" in content and not marked) or not content.strip():
         raise ValueError("not text")
     return "text/csv"
 

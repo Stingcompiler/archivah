@@ -17,12 +17,18 @@ class Command(BaseCommand):
         old = timezone.now() - timedelta(days=30)
         IdempotentCall.unscoped.filter(at__lt=old).delete()
         Job.unscoped.filter(status=Job.Status.DONE, finished_at__lt=old).delete()
+        broken = []
         for app in apps.get_app_configs():
             if app.name.isidentifier() and find_spec(f"{app.name}.upkeep"):
-                import_module(f"{app.name}.upkeep").nightly()
+                try:
+                    import_module(f"{app.name}.upkeep").nightly()
+                except Exception as why:  # the rest, and the check of the invariants, still run
+                    broken.append(f"{app.name}: {type(why).__name__}")
         failed = Job.unscoped.filter(status=Job.Status.FAILED).count()
         self.stdout.write(f"failed jobs waiting for a person: {failed}")
         try:
             call_command("check_invariants", stdout=self.stdout)
         except CommandError as why:
             raise CommandError("invariants broken: confirming payments is stopped") from why
+        if broken:
+            raise CommandError("upkeep failed: " + ", ".join(broken))

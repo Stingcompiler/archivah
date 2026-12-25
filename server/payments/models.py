@@ -16,6 +16,7 @@ class BankAccount(TenantModel):
     currency = models.CharField(max_length=3, default="SDG")  # one for each account (D8)
     active = models.BooleanField(default=True)
     column_map = models.JSONField(default=dict)  # header of a table file -> the columns a person chose for it
+    date_orders = models.JSONField(default=dict)  # file type -> "day" or "month": what its dates begin with
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -141,6 +142,7 @@ class PaymentClaim(TenantModel):
 
     number = models.PositiveIntegerField()  # what people quote to each other
     payer = models.ForeignKey(Payer, on_delete=models.PROTECT, null=True, related_name="+")
+    payer_number = models.CharField(max_length=80, blank=True)  # as typed, when nobody is registered with it
     payer_name = models.CharField(max_length=200, blank=True)
     account = models.ForeignKey(BankAccount, on_delete=models.PROTECT, null=True, related_name="+")
     reference = models.CharField(max_length=80)  # as typed

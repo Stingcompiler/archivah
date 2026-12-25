@@ -86,6 +86,7 @@ class Page(TenantModel):
     image = models.ForeignKey(FileObject, null=True, on_delete=models.PROTECT, related_name="+")  # made ready to read
     engine = models.CharField(max_length=60, blank=True)
     text = models.TextField(blank=True)  # all that the first engine read
+    second_text = models.TextField(blank=True)  # and the second, where there is one
     problem = models.CharField(max_length=40, blank=True)
 
     class Meta:

@@ -6,8 +6,10 @@ import hmac
 import http.client
 import ipaddress
 import json
+import re
 import socket
 import ssl
+import time
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -51,24 +53,64 @@ def check_url(url: str) -> tuple[str, str, int, str]:
     return parts.scheme, parts.hostname, port, path
 
 
-def _address(host: str, port: int) -> str:
-    """The IP to connect to. Checked here and then used, so the name cannot change in between."""
+# Forms that carry an IPv4 address inside, which may be a private one.
+_CARRIERS = [ipaddress.ip_network(n) for n in ("::/96", "::ffff:0:0/96", "64:ff9b::/96", "64:ff9b:1::/48", "2002::/16")]
+
+
+def _public(ip: str) -> bool:
+    address = ipaddress.ip_address(ip)
+    return address.is_global and not address.is_multicast and not any(address in net for net in _CARRIERS)
+
+
+def _addresses(host: str, port: int) -> list[str]:
+    """The IPs to connect to, IPv4 first. Checked here and then used, so the name cannot change in between."""
     found = {info[4][0] for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}
-    if not _private_allowed() and any(not ipaddress.ip_address(ip).is_global for ip in found):
+    if not _private_allowed() and not all(_public(ip) for ip in found):
         raise Refused("private address")
-    return sorted(found)[0]
+    return sorted(found, key=lambda ip: (":" in ip, ip))
+
+
+def _connect(host: str, port: int, ends: float) -> socket.socket:
+    """The first address that answers: a server without IPv6 cannot reach all of them."""
+    problem: Exception = TimeoutError()
+    for ip in _addresses(host, port)[:4]:
+        if (left := ends - time.monotonic()) <= 0:
+            break
+        try:
+            return socket.create_connection((ip, port), timeout=min(left, TIMEOUT / 2))
+        except OSError as why:
+            problem = why
+    raise problem
+
+
+def _status(sock, ends: float) -> int:
+    """The first line of the answer, and no more of it."""
+    line = b""
+    while b"\n" not in line and len(line) < 1000:
+        if (left := ends - time.monotonic()) <= 0:
+            raise TimeoutError
+        sock.settimeout(left)
+        if not (more := sock.recv(200)):
+            break
+        line += more
+    if not (found := re.match(rb"HTTP/1\.[01] (\d{3})\b", line)):
+        raise ConnectionError("no_answer")
+    return int(found[1])
 
 
 def send(url: str, body: bytes, headers: dict) -> int:
+    """One time limit for the whole call: a receiver that answers a byte at a time would hold the worker."""
+    ends = time.monotonic() + TIMEOUT
     scheme, host, port, path = check_url(url)
-    sock = socket.create_connection((_address(host, port), port), timeout=TIMEOUT)
+    sock = _connect(host, port, ends)
     try:
+        sock.settimeout(max(0.1, ends - time.monotonic()))
         if scheme == "https":
             sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
         connection = http.client.HTTPConnection(host, port, timeout=TIMEOUT)
         connection.sock = sock
         connection.request("POST", path, body, headers)
-        return connection.getresponse().status  # redirects are not followed
+        return _status(sock, ends)  # redirects are not followed
     finally:
         sock.close()
 
@@ -93,8 +135,8 @@ def _failed(delivery_id, code: str) -> None:
 
 @jobs.job("webhook.deliver", queue="webhooks", delays=DELAYS, failed=_failed)
 def deliver(delivery_id) -> None:
-    row = WebhookDelivery.objects.select_related("endpoint").get(id=delivery_id)
-    if row.status == WebhookDelivery.Status.DELIVERED:
+    row = WebhookDelivery.objects.select_related("endpoint").filter(id=delivery_id).first()
+    if row is None or row.status == WebhookDelivery.Status.DELIVERED:  # none: its document was deleted for good
         return
     if not row.endpoint.active:
         raise jobs.GiveUp("endpoint_off")

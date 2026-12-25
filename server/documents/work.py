@@ -12,6 +12,7 @@ from core import jobs
 from core.auth import WRITERS, Actor
 from core.errors import ApiError
 from core.events import emit
+from core.invariants import halted
 from core.journal import audit, lock, record_change
 from core.models import FileObject, Tenant, tenant_settings
 from core.tenancy import current_tenant_id
@@ -129,11 +130,17 @@ def complete(actor: Actor, batch_id) -> Batch:
 
 
 def active(record_id):
-    return BatchLease.objects.filter(record=record_id, released_at=None, expires_at__gt=timezone.now()).first()
+    return (
+        BatchLease.objects.select_related("user")
+        .filter(record=record_id, released_at=None, expires_at__gt=timezone.now(), device__revoked_at=None)
+        .first()
+    )
 
 
 def _release_ended() -> None:
-    BatchLease.objects.filter(released_at=None, expires_at__lte=timezone.now()).update(released_at=timezone.now())
+    """Out of time, or held by a device that signed out or was revoked."""
+    ended = Q(expires_at__lte=timezone.now()) | Q(device__revoked_at__isnull=False)
+    BatchLease.objects.filter(ended, released_at=None).update(released_at=timezone.now())
 
 
 def lease(actor: Actor, *, batch_id=None, record_id=None, count: int = 1) -> list[ExtractionRecord]:
@@ -187,12 +194,15 @@ def review(actor: Actor, document_id, seen: dict[str, dict], *, decision="", not
     """
     if actor.role not in WRITERS:
         raise ApiError("permission_denied", "لا تسمح صلاحيتك بهذا الفعل.", 403)
+    if decision == R.APPROVED and halted():
+        raise ApiError("halted", "الاعتماد موقوف: وجد الفحص الدوري خللاً في البيانات. تواصل مع الدعم.", 503)
     with transaction.atomic():
         record = lock_record(document_id)
         holder = active(record.id)
-        if holder and holder.device_id != actor.device.id:
-            # A late correction from a device that held it before is still welcome (A6).
-            if not BatchLease.objects.filter(record=record, device=actor.device).exists():
+        if holder and holder.user_id != actor.user.id:
+            # A late correction from someone who held it before is still welcome (A6). The person counts and not
+            # the device: signing in again on the same phone makes a new one.
+            if not BatchLease.objects.filter(record=record, user=actor.user).exists():
                 raise ApiError("leased", f"السجل محجوز الآن لدى {holder.user.name}.", 409)
         values = {v.key: v for v in record.fields.all()}
         if not set(seen) <= set(values) or (decision == R.APPROVED and set(seen) != set(values)):
@@ -276,7 +286,7 @@ def describe_approved(record: ExtractionRecord) -> dict:
         "batch_id": str(document.batch_id),
         "document_number": document.number,
         "external_ref": document.external_ref,
-        "approved_at": record.decided_at,
+        "approved_at": record.decided_at.isoformat(),
         "values": {v.key: rules.items(v.value) if v.type == "items" else v.value for v in record.fields.all()},
     }
 

@@ -86,7 +86,8 @@ class Check(PublicView):
     """Says only whether the number is known. The name is not given to whoever guesses a number."""
 
     def post(self, request, slug):
-        number = latin_digits(str(request.data.get("payer_id", ""))).strip()[:80]
+        body = request.data if isinstance(request.data, dict) else {}
+        number = latin_digits(str(body.get("payer_id", ""))).replace("\0", "").strip()[:80]
         payer = Payer.objects.filter(external_id=number, active=True).first() if number else None
         if payer is None:
             raise ApiError("unknown_payer", "هذا الرقم غير مسجل لدى المؤسسة. راجعه أو تواصل معها.", 404)
@@ -147,4 +148,4 @@ class Send(PublicView):
             claim = decisions.create(None, api.new_claim(full, file=file, source=PaymentClaim.Source.PAGE))
             return {"number": claim.number}
 
-        return once(request, work)
+        return once(request, work, space="page:")

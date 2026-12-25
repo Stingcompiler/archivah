@@ -1,6 +1,10 @@
 """Client systems: keys in, signed notifications out, and jobs that survive a bad day (WORK_ORDER 6.8, 6.9)."""
 
+import contextlib
 import json
+import socket
+import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -9,6 +13,7 @@ from django.utils import timezone
 
 from core import jobs
 from core.models import Breach, Job, Role
+from core.tenancy import tenant_context
 from links import webhooks
 from links.models import ApiKey, WebhookDelivery, WebhookEndpoint
 
@@ -125,8 +130,6 @@ def test_a_notification_cannot_reach_inside(url, monkeypatch):
 
 
 def test_a_job_whose_worker_died_runs_again_but_not_forever(sign_in, monkeypatch):
-    from core.tenancy import tenant_context
-
     a, ran = sign_in(), []
     monkeypatch.setitem(jobs.kinds, "test", jobs.Kind(ran.append, "default", (0,), None))
     with tenant_context(a.tenant.id):
@@ -139,6 +142,72 @@ def test_a_job_whose_worker_died_runs_again_but_not_forever(sign_in, monkeypatch
     jobs.run_all()
     row.refresh_from_db()
     assert (row.status, row.error, len(ran)) == ("failed", "worker_lost", 1)
+
+
+def test_long_work_keeps_its_job(sign_in, monkeypatch):
+    """The hold ends in the middle and another worker looks. The late one writes nothing."""
+    a, ran = sign_in(), []
+
+    def slow(entity_id):
+        ran.append(1)
+        if len(ran) == 1:
+            jobs.still_mine()  # renewed: nobody else may take it
+            assert jobs.run(row.id) is False
+            Job.unscoped.filter(id=row.id).update(locked_until=timezone.now() - timedelta(seconds=1))
+            assert jobs.run(row.id) is True  # taken and finished by another
+            jobs.still_mine()
+            pytest.fail("it went on without its job")
+
+    monkeypatch.setitem(jobs.kinds, "test", jobs.Kind(slow, "default", (0,), None))
+    with tenant_context(a.tenant.id):
+        row = jobs.enqueue("test", a.tenant.id)
+    jobs.run(row.id)
+    row.refresh_from_db()
+    assert (row.status, row.error, row.attempts, len(ran)) == ("done", "", 2, 2)
+
+
+def test_every_address_is_tried(monkeypatch):
+    found = [(0, 0, 0, "", (ip, 443)) for ip in ("2606:2800:220:1::1", "93.184.216.34")]
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lambda *a, **k: found)
+    tried = []
+
+    def connect(address, timeout):
+        tried.append(address[0])
+        raise OSError("no route")
+
+    monkeypatch.setattr(webhooks.socket, "create_connection", connect)
+    with pytest.raises(OSError):
+        webhooks.send("https://erp.example.com/", b"{}", {})
+    assert tried == ["93.184.216.34", "2606:2800:220:1::1"]
+
+
+@pytest.mark.parametrize("ip", ["64:ff9b::a9fe:a9fe", "::7f00:1", "::ffff:10.0.0.1", "2002:a00:1::", "224.0.0.1"])
+def test_an_inside_address_in_another_form_is_refused(ip, monkeypatch):
+    monkeypatch.setattr(webhooks.socket, "getaddrinfo", lambda *a, **k: [(0, 0, 0, "", (ip, 443))])
+    with pytest.raises(webhooks.Refused):
+        webhooks._addresses("erp.example.com", 443)
+
+
+@pytest.mark.parametrize("lines, wanted", [([b"HTTP/1.1 2", b"04 No Content\r\n"], 204), ([b"x"] * 40, None)])
+def test_a_receiver_that_drips_does_not_hold_the_worker(lines, wanted, monkeypatch):
+    door = socket.create_server(("127.0.0.1", 0))
+
+    def drip():
+        with door, door.accept()[0] as line, contextlib.suppress(OSError):
+            for piece in lines:
+                line.sendall(piece)
+                time.sleep(0.05)
+
+    threading.Thread(target=drip, daemon=True).start()
+    monkeypatch.setattr(webhooks, "TIMEOUT", 0.4)
+    monkeypatch.setattr(webhooks, "_private_allowed", lambda: True)
+    url, began = f"http://127.0.0.1:{door.getsockname()[1]}/", time.monotonic()
+    if wanted:
+        assert webhooks.send(url, b"{}", {}) == wanted
+    else:
+        with pytest.raises(TimeoutError):
+            webhooks.send(url, b"{}", {})
+    assert time.monotonic() - began < 1
 
 
 def test_nightly_finds_a_broken_invariant(paid, capsys):  # noqa: F811
@@ -160,7 +229,7 @@ def test_invite_join_and_change(sign_in):
     made = a.ask("post", "members", {"login": "٠٩١٢٣٤٥٦٧٨", "name": "سلمى", "role": "finance"}, 201)
     token, guest = made["path"].split("#")[1], Client()
     seen = guest.ask("post", "public/invitations/accept", {"token": token})
-    assert (seen["login"], seen["has_account"]) == ("0912345678", False)
+    assert seen["login"] == "0912345678" and "has_account" not in seen
     assert (
         guest.ask("post", "public/invitations/accept", {"token": token, "password": "12345"}, 400)["code"]
         == "weak_password"
@@ -178,8 +247,14 @@ def test_an_invitation_does_not_open_an_existing_account(sign_in):
     sign_in("b", "omar")
     made = a.ask("post", "members", {"login": "omar@example.test", "name": "x", "role": Role.ADMIN}, 201)
     token = made["path"].split("#")[1]
-    wrong = Client().ask("post", "public/invitations/accept", {"token": token, "password": "a brand new password"}, 401)
-    assert wrong["code"] == "bad_credentials"
+    guest, body = Client(), {"token": token, "password": "a brand new password"}
+    assert "has_account" not in guest.ask("post", "public/invitations/accept", {"token": token})
+    assert guest.ask("post", "public/invitations/accept", body, 401)["code"] == "bad_credentials"
+    tries = [
+        guest.post("/api/v1/public/invitations/accept", body, format="json", REMOTE_ADDR=f"9.9.9.{i}").status_code
+        for i in range(12)
+    ]
+    assert tries[-1] == 429  # from other addresses too
 
 
 def test_settings_page_address_is_one_of_a_kind(sign_in):

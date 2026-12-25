@@ -145,7 +145,10 @@ class StatementColumns(PaymentsView):
     roles = FINANCE
 
     def post(self, request, import_id):
-        roles = request.data.get("roles") if isinstance(request.data, dict) else None
+        body = request.data if isinstance(request.data, dict) else {}
+        if "date_order" in body:
+            return Response(describe_import(statements.choose_date_order(self.actor, import_id, body["date_order"])))
+        roles = body.get("roles")
         return Response(describe_import(statements.choose_columns(self.actor, import_id, roles)))
 
 
@@ -155,7 +158,7 @@ class StatementColumns(PaymentsView):
 def describe_claim(c: PaymentClaim) -> dict:
     """Safe for every role and for a device: nothing in it comes from a bank row (R13)."""
     return {
-        "id": str(c.id), "number": c.number, "payer_id": c.payer.external_id if c.payer else "",
+        "id": str(c.id), "number": c.number, "payer_id": c.payer.external_id if c.payer else c.payer_number,
         "payer_name": c.payer_name, "account_id": str(c.account_id) if c.account_id else None,
         "reference": c.reference, "amount": c.amount, "currency": c.currency, "paid_on": c.paid_on.isoformat(),
         "purpose": c.purpose, "external_id": c.external_id, "file_id": str(c.file_id) if c.file_id else None,
@@ -188,6 +191,8 @@ class ClaimData(serializers.Serializer):
     def validate_paid_on(self, value):
         if value > timezone.now().date() + timedelta(days=1):  # the payer's day may already have turned
             raise serializers.ValidationError("future")
+        if value < timezone.now().date() - timedelta(days=5 * 366):
+            raise serializers.ValidationError("too old")
         return value
 
     def validate(self, data):
@@ -206,6 +211,7 @@ def new_claim(data: dict, **more) -> PaymentClaim:
             raise ApiError("not_found", "الحساب البنكي غير موجود.", 404)
     return PaymentClaim(
         payer=payer if data["payer_id"] else None,
+        payer_number="" if payer else latin_digits(data["payer_id"]).strip(),
         payer_name=payer.name if payer and data["payer_id"] else data["payer_name"] or data["payer_id"],
         account=account, reference=data["reference"], reference_key=statements.reference_key(data["reference"]),
         amount=data["amount"], currency=account.currency if account else data["currency"], paid_on=data["paid_on"],
@@ -237,6 +243,7 @@ class Claims(PaymentsView):
             key = statements.reference_key(q)
             rows = rows.filter(
                 Q(reference_key__startswith=key) | Q(payer_name__icontains=q) | Q(payer__external_id=q)
+                | Q(payer_number=q)
                 | (Q(number=int(q)) if q.isdigit() and len(q) < 9 else Q())
             )  # fmt: skip
         counted = rows

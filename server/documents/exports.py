@@ -24,8 +24,6 @@ def approved(**where):
 
 def batch_json(batch: Batch) -> bytes:
     records = [work.describe_approved(r) for r in approved(document__batch=batch)]
-    for r in records:
-        r["approved_at"] = r["approved_at"].isoformat()
     return json.dumps({"batch": batch.name, "records": records}, ensure_ascii=False, indent=1).encode()
 
 
@@ -42,7 +40,7 @@ def batch_xlsx(batch: Batch) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = "السجلات"
-    sheet.append(["رقم المستند", *[v.label for v in plain], "مرجع نظامكم"])
+    sheet.append(["رقم المستند", *[safe(v.label) for v in plain], "مرجع نظامكم"])
     for r in records:
         values = {v.key: v for v in r.fields.all()}
         row = [r.document.number]

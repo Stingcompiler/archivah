@@ -11,12 +11,14 @@ from .errors import ApiError
 from .models import IdempotentCall
 
 
-def once(request, work, status: int = 201) -> Response:
-    """`work()` returns the JSON body. If it raises, the key stays free for another try."""
+def once(request, work, status: int = 201, space: str = "") -> Response:
+    """`work()` returns the JSON body. If it raises, the key stays free for another try.
+    `space` keeps the keys of anonymous visitors apart from those of client systems."""
     key = request.headers.get("Idempotency-Key", "")
-    if not 8 <= len(key) <= 100:
+    if not 8 <= len(key) <= 100 - len(space):
         raise ApiError("idempotency_key_required", "الطلب ينقصه المفتاح Idempotency-Key.")
-    seen = json.dumps([request.path, request.data], sort_keys=True, ensure_ascii=False, default=str)
+    key = space + key
+    seen = json.dumps([request.get_full_path(), request.data], sort_keys=True, ensure_ascii=False, default=str)
     mark = hashlib.sha256(seen.encode()).hexdigest()
     with transaction.atomic():
         row = IdempotentCall(key=key, digest=mark)

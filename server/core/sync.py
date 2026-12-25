@@ -95,12 +95,24 @@ def _entity(type_name: str, entity_id) -> dict | None:
 
 
 def _answer(op_id, status: str, type_name: str, entity_id, **extra) -> dict:
-    return {"op_id": str(op_id), "status": status, "entity": _entity(type_name, entity_id), **extra}
+    # A refused create made nothing. If its id is taken, what is there may be someone else's.
+    refused = "rejected" in (status, extra.get("original")) and type_name.endswith(".create")
+    entity = None if refused else _entity(type_name, entity_id)
+    return {"op_id": str(op_id), "status": status, "entity": entity, **extra}
+
+
+def _writable(raw) -> bool:
+    """Half of a broken emoji is valid JSON, and no database or file accepts it."""
+    try:
+        json.dumps(raw, ensure_ascii=False).encode()
+    except UnicodeEncodeError:
+        return False
+    return True
 
 
 def apply_op(actor: Actor, raw: dict) -> dict:
     parsed = OpSerializer(data=raw)
-    if not parsed.is_valid():
+    if not parsed.is_valid() or not _writable(raw):
         # Without a readable op_id there is nothing to remember or to answer about.
         if not isinstance(raw, dict) or "op_id" in parsed.errors:
             raise ApiError("invalid", "البيانات المرسلة غير صحيحة.", details={"fields": parsed.errors})

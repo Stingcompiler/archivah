@@ -101,9 +101,11 @@ def on_claim(name: str, data: dict) -> None:
         elif name == "claim.rejected" and row.status == TopUp.Status.WAITING:
             row.status = TopUp.Status.REJECTED
             row.save(update_fields=["status"])
+            audit("topup.rejected", row)
         elif name == "claim.reversed" and row.status == TopUp.Status.CREDITED:
             row.status = TopUp.Status.REVERSED
             row.save(update_fields=["status"])
+            audit("topup.reversed", row)
             given = CreditLedger.objects.filter(kind=K.TOPUP, about=row.id).first()
             # What was already used cannot be taken back: the balance stops at zero.
             if given and (units := min(given.units, balance())):

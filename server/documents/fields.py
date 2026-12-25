@@ -52,9 +52,12 @@ def plain_number(value: Decimal) -> str:
     return format(value.normalize(), "f") if value % 1 else str(int(value))
 
 
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # a PDF marks a word cut at the line end with one
+
+
 def normal(kind: str, text: str) -> str:
     """The stored form of a value a person typed or an engine read. What does not fit its type is kept as it is."""
-    text = text.strip()[:MAX_VALUE]
+    text = CONTROL.sub("", text).strip()[:MAX_VALUE]
     if kind == T.NUMBER and (found := number(text)) is not None:
         # A form number keeps its leading zeros.
         digits = latin_digits(text)

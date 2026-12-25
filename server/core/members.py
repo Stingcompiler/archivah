@@ -13,6 +13,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.response import Response
+from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
 from .auth import Actor
@@ -135,11 +136,26 @@ class AcceptData(serializers.Serializer):
     password = serializers.CharField(max_length=200, trim_whitespace=False, required=False)
 
 
+class InvitationThrottle(SimpleRateThrottle):
+    """Guesses of an existing account's password count with those of the sign-in page."""
+
+    scope = "login_name"
+
+    def get_cache_key(self, request, view):
+        data = request.data if isinstance(request.data, dict) else {}
+        if not data.get("password"):
+            return None
+        mark = hashlib.sha256(str(data.get("token", "")).encode(errors="replace")).hexdigest()
+        login = Invitation.unscoped.filter(token_hash=mark).values_list("login", flat=True).first()
+        return f"login-name:{login}".replace(" ", "_") if login else None
+
+
 class Accept(APIView):
-    """Without a password it only says what the invitation is. With one, it joins."""
+    """Without a password it only says what the invitation is. With one, it joins. It does not say whether the login
+    already has an account: whoever made the invitation could be anyone's admin."""
 
     authentication_classes = permission_classes = ()
-    throttle_classes = [PublicWriteThrottle]
+    throttle_classes = [PublicWriteThrottle, InvitationThrottle]
 
     def post(self, request):
         data = AcceptData(data=request.data)
@@ -151,17 +167,13 @@ class Accept(APIView):
         password = data.validated_data.get("password")
         user = User.objects.filter(login=found.login).first()
         if password is None:
-            return Response(
-                {"tenant": found.tenant.name, "name": found.name, "login": found.login, "has_account": bool(user)}
-            )
-        if user:
-            if authenticate(request, username=found.login, password=password) is None:
-                raise ApiError("bad_credentials", "كلمة المرور غير صحيحة.", 401)
-        else:
-            try:
-                validate_password(password)
-            except PasswordProblem:
-                raise ApiError("weak_password", "اختر كلمة مرور من 10 أحرف على الأقل، وليست شائعة.") from None
+            return Response({"tenant": found.tenant.name, "name": found.name, "login": found.login})
+        try:
+            validate_password(password)
+        except PasswordProblem:
+            raise ApiError("weak_password", "اكتب كلمة مرور من 10 أحرف على الأقل، وليست شائعة.") from None
+        if user and authenticate(request, username=found.login, password=password) is None:
+            raise ApiError("bad_credentials", "لهذا الاسم حساب من قبل، وكلمة المرور غير كلمته.", 401)
         try:
             with tenant_context(found.tenant_id), transaction.atomic():
                 row = Invitation.objects.select_for_update().get(id=found.id)

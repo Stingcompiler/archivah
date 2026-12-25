@@ -1,25 +1,32 @@
 """WORK_ORDER 9 and I12: one person's prepaid account."""
 
+import hashlib
+import os
 import threading
 import uuid
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
+from django.conf import settings
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import DatabaseError, connection, connections, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from accounts import credit
+from accounts import credit, purge
 from accounts.models import CreditLedger, TopUp
 from core.invariants import run
-from core.models import AuditEntry, FileObject, Role, Tenant
+from core.models import AuditEntry, FileObject, Job, Role, Tenant, Upload
 from core.tenancy import tenant_context
-from documents.models import Document, FieldValue
+from documents.models import Batch, Document, FieldValue
+from documents.ready import READY
+from links.models import WebhookDelivery
 
 from .conftest import PASSWORD, Client, op
-from .test_documents import desk, engines, photo, seen  # noqa: F401  (fixtures)
+from .test_documents import desk, engines, exhaust, photo, seen  # noqa: F401  (fixtures)
 from .test_payments import CREDITS, ROWS, xlsx
 
 
@@ -143,3 +150,73 @@ def test_spending_at_the_same_moment_never_goes_below_zero(person):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert sorted(results) == ["ApiError", "ApiError", "ok", "ok", "ok"]
+
+
+# ------------------------------------------------------------ found in the review
+
+
+def on_disk(person, folder="files"):
+    root = Path(settings.MEDIA_ROOT) / str(person.tenant.id) / folder
+    return [p for p in root.rglob("*") if p.is_file()]
+
+
+def test_deleting_reaches_every_copy(person, engines):  # noqa: F811
+    """After tries that failed, and after a client system was told."""
+    person.ask("post", "webhooks", {"url": "https://erp.example.com/in", "events": ["record.approved"]}, 201)
+    engines[0].say = lambda n: "نص" if n > 2 else 1 / 0
+    done = person.add(1)["entity"]["id"]
+    exhaust()
+    read = person.ask("get", f"documents/{done}")["document"]
+    values = seen(read, **{"page-1": "سر شخصي جداً"})
+    person.push(op("document.review", done, fields_seen=values, decision="approved"))
+    assert WebhookDelivery.unscoped.count() == 1 and len(on_disk(person)) == 2
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        person.ask("post", f"documents/{done}/purge")
+    assert WebhookDelivery.unscoped.count() == 0 and on_disk(person) == []
+    exhaust()  # the notification that was waiting finds nothing to send
+    assert not Job.unscoped.filter(status="failed").exists()
+
+
+def test_a_template_picture_stays_and_stops_nobody(person):
+    _, key = person.upload(photo(33), "document")
+    fields = READY["certificate"]["fields"]
+    person.ask("post", "templates", {"name": "x", "fields": fields, "capture_id": key}, 201)
+    made = person.push(op("document.create", batch_id=person.batch, captures=[key]))[0]["entity"]["id"]
+    exhaust()
+    with TestCase.captureOnCommitCallbacks(execute=True):
+        person.ask("post", f"documents/{made}/purge")
+        Upload.unscoped.update(created_at=timezone.now() - timedelta(days=8))
+        call_command("nightly")
+    assert len(on_disk(person)) == 1
+
+
+def test_one_persons_trouble_does_not_keep_the_others_papers(person, monkeypatch, capsys):
+    other = Tenant.objects.create(name="other", kind="individual")
+    with tenant_context(other.id):
+        batch = Batch(name="b", mode="convert")
+        batch.save()
+        Document(batch=batch, number=1, status="read").save()
+    Document.unscoped.update(created_at=timezone.now() - timedelta(days=8))
+    tidy = purge._tidy
+    monkeypatch.setattr(purge, "_tidy", lambda who, limit: 1 / 0 if who == person.tenant.id else tidy(who, limit))
+    with pytest.raises(CommandError):  # and it is told
+        call_command("nightly")
+    assert Document.unscoped.count() == 0
+    assert "failed jobs" in capsys.readouterr().out
+
+
+def test_unfinished_uploads_and_orphans_leave_the_disk(person):
+    content = photo(44)
+    body = {"size": len(content), "sha256": hashlib.sha256(content).hexdigest(), "purpose": "document"}
+    start = person.ask("post", "uploads", body, 201)
+    part = f"/api/v1/uploads/{start['id']}/parts/0"
+    person.put(part, content[: start["part_size"]], content_type="application/octet-stream")
+    default_storage.save(f"{person.tenant.id}/files/{uuid.uuid7()}", ContentFile(b"rolled back"))
+    fresh = default_storage.save(f"{person.tenant.id}/files/{uuid.uuid7()}", ContentFile(b"being written"))
+    old = (timezone.now() - timedelta(days=8)).timestamp()
+    for path in on_disk(person, ""):
+        if not str(path).endswith(fresh.rsplit("/", 1)[1]):
+            os.utime(path, (old, old))
+    Upload.unscoped.update(created_at=timezone.now() - timedelta(days=8))
+    call_command("nightly")
+    assert [p.name for p in on_disk(person, "")] == [fresh.rsplit("/", 1)[1]]

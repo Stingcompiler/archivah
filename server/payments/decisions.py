@@ -12,7 +12,7 @@ from core.events import emit
 from core.invariants import halted
 from core.journal import lock
 
-from .matching import describe_event, log, review_many, review_related, with_free
+from .matching import describe_event, judge, log, review_many, review_related, with_free
 from .models import OPEN, Allocation, PaymentClaim
 
 S = PaymentClaim.Status
@@ -66,7 +66,7 @@ def confirm(actor: Actor, claim_id, *, version=None, allocations=None, note="", 
     with transaction.atomic():
         claim = _open(claim_id, version, OPEN)
         if allocations is None:
-            if claim.status != S.MATCHED:
+            if claim.status != S.MATCHED or judge(claim, 0).status != S.MATCHED:  # it may have changed since
                 raise ApiError("choose_rows", "اختر الحركة البنكية التي تثبت هذا السداد.")
             allocations = [{"transaction_id": claim.candidate_id, "amount": claim.amount}]
         elif not note:

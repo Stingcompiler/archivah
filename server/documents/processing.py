@@ -142,27 +142,47 @@ def extract(text: str, wanted: list[TemplateField]) -> dict[str, tuple[str, bool
     return out
 
 
-def read_page(page: Page, allowed: list) -> tuple[str, str]:
-    """Prepares the picture, reads it, and returns the text of the first and of the second engine."""
+def _keep(page: Page, *names: str) -> None:
+    """Each step is kept as it is done, so another try goes on from there. Nothing is written once the document
+    is finished, or when another worker has taken it."""
+    with transaction.atomic():
+        document = Document.objects.select_for_update().filter(id=page.document_id).first()
+        jobs.still_mine()
+        if document is None or document.status != Document.Status.UPLOADED:
+            raise jobs.Lost
+        page.save(update_fields=names)
+
+
+def _ready_picture(page: Page) -> bytes:
+    if page.image_id:
+        return files.read(page.image)
     raw = picture(page)
     try:
         clean = prepare(raw)
     except Exception:  # OpenCV raises many types; the picture as it came is still readable
         clean = raw
+    # Before the engine is asked: if it is down, a person still types from this picture.
     page.image = files.store(clean, "image/jpeg", purpose=files.DOCUMENT)
+    _keep(page, "image")
+    return clean
+
+
+def read_page(page: Page, allowed: list) -> None:
+    """Prepares the picture, reads it, and keeps the text of the first and of the second engine."""
+    clean = _ready_picture(page)
     if text := printed_text(page):
-        page.engine, page.text, page.problem = "pdf-text", text, ""
-        return text, ""
-    texts = []
-    for engine in allowed[:2]:
-        try:
-            texts.append(engine.read(clean).text)
-        except Unreadable:
-            texts.append("")
-    page.engine = allowed[0].name if allowed else ""
-    page.text = texts[0] if texts else ""
-    page.problem = "" if page.text else ("unreadable" if allowed else "no_engine")
-    return page.text, texts[1] if len(texts) > 1 else ""
+        page.engine, page.text = "pdf-text", text
+    else:
+        texts = []
+        for engine in allowed[:2]:
+            try:
+                texts.append(engine.read(clean).text)
+            except Unreadable:
+                texts.append("")
+        page.engine = allowed[0].name if allowed else ""
+        page.text, page.second_text = [*texts, "", ""][:2]
+        page.problem = "" if page.text else ("unreadable" if allowed else "no_engine")
+    _keep(page, "engine", "text", "second_text", "problem")
 
 
 def _build(document: Document, texts: list[tuple[str, str]]) -> None:
@@ -211,18 +231,16 @@ def _locked(document_id) -> Document:
 def _failed(document_id, code: str) -> None:
     """Nothing is lost when reading fails: the record opens empty and a person types it."""
     with transaction.atomic():
-        document = (
-            Document.objects.select_for_update(of=("self",)).select_related("batch__template").get(id=document_id)
-        )
+        document = _locked(document_id)
         if document.status == Document.Status.UPLOADED:
-            Page.objects.filter(document=document, text="").update(problem="failed")
-            _finish(document, [(p.text, "") for p in document.pages.all()])
+            Page.objects.filter(document=document, engine="", problem="").update(problem="failed")
+            _finish(document)
 
 
-def _finish(document: Document, texts: list[tuple[str, str]]) -> None:
+def _finish(document: Document) -> None:
     from . import work
 
-    _build(document, texts)
+    _build(document, [(p.text, p.second_text) for p in document.pages.all()])
     document.status = Document.Status.READ
     document.save(update_fields=["status"])
     work.log(document, "document.read")
@@ -238,13 +256,10 @@ def read(document_id) -> None:
     if document.status != Document.Status.UPLOADED:
         return
     allowed = engines(tenant_settings().external_processing)  # asked now: the setting may have changed (R6)
-    texts = []
-    for page in document.pages.select_related("source"):
-        texts.append(read_page(page, allowed))
-        page.save()
+    for page in document.pages.select_related("source", "image"):
+        if not (page.engine or page.problem):  # an earlier try may have read some
+            read_page(page, allowed)
     with transaction.atomic():
-        document = (
-            Document.objects.select_for_update(of=("self",)).select_related("batch__template").get(id=document_id)
-        )
+        document = _locked(document_id)
         if document.status == Document.Status.UPLOADED:
-            _finish(document, texts)
+            _finish(document)

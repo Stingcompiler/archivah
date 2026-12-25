@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
 from rest_framework import serializers
 
+from core.errors import ApiError
 from core.files import XLSX
 
 from .models import PaymentClaim
@@ -49,9 +51,15 @@ def money(minor: int) -> str:
     return f"{minor // 100:,}.{minor % 100:02d}"
 
 
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
 def safe(cell):
-    """Text that Excel would run as a formula stays text."""
-    return f"'{cell}" if isinstance(cell, str) and cell[:1] in ("=", "+", "-", "@", "\t", "\r") else cell
+    """Text that Excel would run as a formula stays text. A control character would make a file it cannot open."""
+    if not isinstance(cell, str):
+        return cell
+    cell = CONTROL.sub("", cell)
+    return f"'{cell}" if cell[:1] in ("=", "+", "-", "@", "\t", "\r") else cell
 
 
 @dataclass
@@ -117,6 +125,8 @@ def build(tenant: str, *, start, end, template, account_id=None, as_file="") -> 
         rows = rows.filter(account=account_id)
     claims = list(rows.order_by("paid_on", "number")[: MAX_ROWS + 1])
     cut, claims = len(claims) > MAX_ROWS, claims[:MAX_ROWS]
+    if cut and as_file:  # a file is kept and passed on: its sums must be whole
+        raise ApiError("too_many", f"في الفترة أكثر من {MAX_ROWS:,} مطالبة. اختر فترة أقصر ثم نزّل كل جزء.", 422)
     title = f"{tenant}: مطالبات السداد من {start} إلى {end}"
     totals = defaultdict(lambda: [0, 0])
     for c in claims:

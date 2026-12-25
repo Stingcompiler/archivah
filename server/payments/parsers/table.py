@@ -6,6 +6,7 @@ is which once, and the account remembers. The rows then pass the same checks as 
 
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 from dataclasses import dataclass
@@ -63,7 +64,9 @@ def rows_of(content: bytes) -> list[list[str]]:
             if len(found) > MAX_ROWS:
                 raise BadTable("الملف أكبر من 50,000 صف. قسّمه إلى فترات أقصر.")
     else:
-        for encoding in ("utf-8-sig", "utf-16", "cp1256"):
+        # Without its mark, any text of an even length passes for UTF-16.
+        marked = content[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+        for encoding in ("utf-16",) if marked else ("utf-8-sig", "cp1256"):
             try:
                 text = content.decode(encoding)
                 break
@@ -110,7 +113,7 @@ def valid_columns(roles) -> bool:
     return len(used) == len(set(used)) and pdf.is_header(roles)
 
 
-def read(content: bytes, known: dict[str, list[str]]) -> pdf.Statement:
+def read(content: bytes, known: dict[str, list[str]], order: str = "") -> pdf.Statement:
     rows = rows_of(content)
     start, roles = find_header(rows, known)
     header = rows[start]
@@ -121,4 +124,4 @@ def read(content: bytes, known: dict[str, list[str]]) -> pdf.Statement:
     ]
     # Lines around the table can hold the opening and closing balance.
     lines = [" ".join(filter(None, row)) for row in rows]
-    return pdf._attempt(pdf.Statement(path=None, pages=1), "table", (roles, header, raw), lines)
+    return pdf._attempt(pdf.Statement(path=None, pages=1), "table", (roles, header, raw), lines, order)

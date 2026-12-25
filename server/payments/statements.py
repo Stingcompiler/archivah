@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import io
 import re
-from collections import Counter
+from collections import Counter, defaultdict
+from datetime import timedelta
 from typing import Protocol
 
 from django.db import transaction
+from django.utils import timezone
 
 from core import files, jobs
 from core.auth import Actor
@@ -20,14 +22,14 @@ from .parsers import pdf, table
 
 
 class StatementParser(Protocol):
-    def __call__(self, content: bytes, account: BankAccount) -> pdf.Statement: ...
+    def __call__(self, content: bytes, account: BankAccount, order: str) -> pdf.Statement: ...
 
 
 # By file type. A bank whose file the general readers cannot read gets its own reader here.
 PARSERS: dict[str, StatementParser] = {
-    "application/pdf": lambda content, account: pdf.read_statement(io.BytesIO(content)),
-    files.XLSX: lambda content, account: table.read(content, account.column_map),
-    "text/csv": lambda content, account: table.read(content, account.column_map),
+    "application/pdf": lambda content, account, order: pdf.read_statement(io.BytesIO(content), order),
+    files.XLSX: lambda content, account, order: table.read(content, account.column_map, order),
+    "text/csv": lambda content, account, order: table.read(content, account.column_map, order),
 }
 
 
@@ -60,7 +62,7 @@ def start(actor: Actor, account: BankAccount, file: FileObject, name: str) -> St
 def choose_columns(actor: Actor, import_id, roles) -> StatementImport:
     with transaction.atomic():
         row = StatementImport.objects.select_for_update().filter(id=import_id).first()
-        if row is None or row.status != StatementImport.Status.NEEDS_COLUMNS:
+        if row is None or row.status != StatementImport.Status.NEEDS_COLUMNS or "header" not in row.columns:
             raise ApiError("not_found", "العنصر غير موجود.", 404)
         if not table.valid_columns(roles) or len(roles) != len(row.columns["header"]):
             raise ApiError("bad_columns", "حدد عمود التاريخ والرصيد، ومعهما المدين والدائن أو المبلغ، كلاً مرة واحدة.")
@@ -72,6 +74,43 @@ def choose_columns(actor: Actor, import_id, roles) -> StatementImport:
         audit("statement.columns_chosen", row, actor=actor)
         jobs.enqueue("statement.import", row.id)
     return row
+
+
+def choose_date_order(actor: Actor, import_id, order) -> StatementImport:
+    """The dates could be read two ways, and a person said which. Remembered for this account and type of file."""
+    with transaction.atomic():
+        row = StatementImport.objects.select_for_update().select_related("file").filter(id=import_id).first()
+        if row is None or row.status != StatementImport.Status.NEEDS_COLUMNS or "dates" not in row.columns:
+            raise ApiError("not_found", "العنصر غير موجود.", 404)
+        if order not in ("day", "month"):
+            raise ApiError("invalid", "اختر القراءة الصحيحة للتاريخ.")
+        account = BankAccount.objects.select_for_update().get(id=row.account_id)
+        account.date_orders = {**account.date_orders, row.file.content_type: order}
+        account.save(update_fields=["date_orders"])
+        row.status, row.columns = StatementImport.Status.UPLOADED, None
+        row.save(update_fields=["status", "columns"])
+        audit("statement.dates_chosen", row, actor=actor, data={"order": order})
+        jobs.enqueue("statement.import", row.id)
+    return row
+
+
+def _ask(row: StatementImport, columns: dict) -> None:
+    # These few cells are shown on screen while a person chooses. They leave with the choice.
+    row.columns, row.status = columns, StatementImport.Status.NEEDS_COLUMNS
+    with transaction.atomic():
+        row.save(update_fields=["columns", "status"])
+        audit("statement.question", row)
+
+
+def _learn_order(row: StatementImport, proved: str) -> None:
+    """A date past the 12th settles it for the next file. Two files that disagree settle nothing."""
+    account, kind = BankAccount.objects.select_for_update().get(id=row.account_id), row.file.content_type
+    if proved in ("day", "month") and account.date_orders.get(kind) != proved:
+        if kind in account.date_orders:
+            del account.date_orders[kind]
+        else:
+            account.date_orders[kind] = proved
+        account.save(update_fields=["date_orders"])
 
 
 def _reject(row: StatementImport, problem: str) -> None:
@@ -92,14 +131,11 @@ def bring_in(import_id) -> None:
     row = StatementImport.objects.select_related("account", "file").get(id=import_id)
     if row.status != StatementImport.Status.UPLOADED:
         return  # done by an earlier try
+    order = row.account.date_orders.get(row.file.content_type, "")
     try:
-        st = PARSERS[row.file.content_type](files.read(row.file), row.account)
+        st = PARSERS[row.file.content_type](files.read(row.file), row.account, order)
     except table.NeedsColumns as found:
-        # These few cells are shown on screen while a person chooses. They leave with the choice.
-        row.columns = {"header": found.header, "sample": found.sample}
-        row.status = StatementImport.Status.NEEDS_COLUMNS
-        row.save(update_fields=["columns", "status"])
-        return
+        return _ask(row, {"header": found.header, "sample": found.sample})
     except table.BadTable as why:
         return _reject(row, str(why))
     if not st.ok:
@@ -112,10 +148,15 @@ def bring_in(import_id) -> None:
         if st.pages and len(st.pages_without_text) == st.pages:
             problem = "الملف صور ممسوحة بلا نص. نزّل الكشف من تطبيق البنك أو موقعه بصيغة PDF أو Excel"
         return _reject(row, f"الكشف مرفوض: {problem}.")
+    if st.date_order == "either" and not order:
+        return _ask(row, {"dates": st.unsure_dates[:5]})
+    if st.period[1] > timezone.now().date() + timedelta(days=1):
+        return _reject(row, f"الكشف مرفوض: فيه حركة بتاريخ {st.period[1]}، وهو في المستقبل.")
 
     ordered = st.rows[::-1] if st.newest_first else st.rows
     with transaction.atomic():
         lock("payments")
+        _learn_order(row, st.date_order)
         lines, new, seen, unlike = [], [], Counter(), 0
         first = min(r.date for r in ordered)
         have = {
@@ -137,6 +178,13 @@ def bring_in(import_id) -> None:
                 )  # fmt: skip
                 new.append(known)
             lines.append(known)
+        elsewhere = defaultdict(list)
+        for t in BankTransaction.objects.exclude(account=row.account).filter(date__range=st.period):
+            elsewhere[t.date, t.debit, t.credit, t.balance].append(set(t.tokens))
+        twice = sum(
+            any(set(t.tokens) & marks for marks in elsewhere.get((t.date, t.debit, t.credit, t.balance), ()))
+            for t in new
+        )
         BankTransaction.objects.bulk_create(new, batch_size=1000)
         StatementLine.objects.bulk_create(
             [
@@ -149,6 +197,9 @@ def bring_in(import_id) -> None:
         row.warnings = st.warnings + (
             [f"حركات تساوي حركات سابقة في التاريخ والمبلغ والرصيد وتخالفها في رقم العملية، فلم تُضف: {unlike}. "
              "تأكد من الملف والحساب"] if unlike else []
+        ) + (
+            [f"حركات موجودة بنفسها في حساب آخر: {twice}. يبدو أن الكشف رُفع لحسابين. لا تُعتمد الحركة الواحدة مرتين، "
+             "وما يخصها ينتظر قرارك"] if twice else []
         )  # fmt: skip
         row.period_from, row.period_to = st.period
         row.opening_balance = ordered[0].balance - ordered[0].credit + ordered[0].debit

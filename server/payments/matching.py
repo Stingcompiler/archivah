@@ -53,17 +53,31 @@ def covered(claim: PaymentClaim) -> bool:
     return (found.filter(account=claim.account_id) if claim.account_id else found).exists()
 
 
+def twins(row: BankTransaction):
+    """The same movement under another account, when a file was brought in under both by mistake."""
+    return with_free().filter(
+        date=row.date, debit=row.debit, credit=row.credit, balance=row.balance, tokens__overlap=row.tokens
+    ).exclude(account=row.account_id)  # fmt: skip
+
+
+def untouched(claim: PaymentClaim) -> bool:
+    """Neither the reference nor the bank row has a history. Money that was sent back, or a claim that was refused,
+    is a reason for a person to look: the next claim with that reference is never confirmed by itself."""
+    same = PaymentClaim.objects.filter(reference_key=claim.reference_key).exclude(id=claim.id)
+    return not same.exists() and not claim.candidate.allocations.exists()
+
+
 def judge(claim: PaymentClaim, days: int) -> Outcome:
+    # In every account: one statement may have been brought in under two of them.
     others = PaymentClaim.objects.filter(reference_key=claim.reference_key, number__lt=claim.number)
-    if claim.account_id:
-        others = others.filter(Q(account=claim.account_id) | Q(account=None))
     if others.exclude(status__in=ENDED).exists():
         return Outcome(S.NEEDS_REVIEW, R.DUPLICATE)
     rows = list(rows_for(claim).filter(tokens__contains=[claim.reference_key])[:5])
     exact = [r for r in rows if r.credit == claim.amount]
     if len(exact) == 1 and len(rows) == 1:
         row = exact[0]
-        return Outcome(S.MATCHED, "", row) if row.free == row.credit else Outcome(S.NEEDS_REVIEW, R.ALREADY_USED, row)
+        given = row.free != row.credit or twins(row).exclude(free=F("credit")).exists()
+        return Outcome(S.NEEDS_REVIEW, R.ALREADY_USED, row) if given else Outcome(S.MATCHED, "", row)
     if len(rows) > 1:
         return Outcome(S.NEEDS_REVIEW, R.SEVERAL_ROWS)
     if rows:
@@ -119,7 +133,7 @@ def review(claim: PaymentClaim, days: int, auto: bool) -> PaymentClaim:
     log(claim, f"claim.{found.status}", before=before, reason=found.reason)
     if found.status == S.NEEDS_REVIEW:
         emit("claim.needs_review", describe_event(claim))
-    elif found.status == S.MATCHED and auto:
+    elif found.status == S.MATCHED and auto and untouched(claim):
         from .decisions import settle
 
         settle(None, claim, [(claim.candidate, claim.amount)], note="")

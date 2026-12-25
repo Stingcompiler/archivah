@@ -3,6 +3,7 @@
 import io
 import json
 import threading
+import uuid
 from datetime import timedelta
 from pathlib import Path
 
@@ -14,12 +15,13 @@ from django.utils import timezone
 from PIL import Image
 
 from core import jobs
-from core.invariants import run
-from core.models import Role
+from core.invariants import record, run
+from core.models import FileObject, Job, Role
 from core.tenancy import tenant_context
 from documents import fields, processing
 from documents.models import BatchLease, FieldValue, Page
 from documents.ready import READY
+from links.models import WebhookDelivery
 from reading.engine import PageText, Unreadable
 
 from .conftest import Client, op
@@ -432,3 +434,106 @@ def test_nothing_is_read_twice_after_a_crash(desk, engines):
     with tenant_context(desk.tenant.id):
         processing.read(document)
     assert engines[0].calls == 1 and FieldValue.unscoped.count() == 5 and Page.unscoped.count() == 1
+
+
+# ------------------------------------------------------------ found in the review
+
+
+def exhaust():
+    """Every try of every job, without the waits."""
+    for _ in range(6):
+        jobs.run_all()
+        Job.unscoped.filter(status="waiting").update(run_at=timezone.now())
+
+
+def test_a_client_system_hears_of_an_approval(desk):
+    desk.ask("post", "webhooks", {"url": "https://erp.example.com/in", "events": ["record.approved"]}, 201)
+    document = desk.see(desk.add(desk.batch()))
+    assert approve(desk, document)["status"] == "applied"
+    assert WebhookDelivery.unscoped.get().data["values"]["name"]
+
+
+def test_without_the_engine_a_person_still_has_the_picture(desk, engines):
+    def down(n):
+        raise ConnectionError
+
+    engines[0].say = down
+    document = desk.add(desk.batch())
+    exhaust()
+    seen_now = desk.see(document)
+    assert seen_now["status"] == "needs_review" and seen_now["pages"][0]["file_id"]
+    assert FileObject.unscoped.count() == 2  # the picture as sent and as prepared, however many tries
+
+
+def test_a_page_read_once_is_not_read_again(desk, engines):
+    ok, batch = engines[0].say, desk.batch()
+    engines[0].say = lambda n: ok(n) if n != 2 else 1 / 0
+    document = desk.add(batch, photo(1), photo(2), photo(3))
+    exhaust()
+    assert engines[0].calls == 4 and desk.see(document)["status"] == "needs_review"
+    assert not any(p["problem"] for p in desk.see(document)["pages"])
+
+
+def test_a_second_worker_does_not_repeat_the_first(desk, engines):
+    ok = engines[0].say
+
+    def slow(n):
+        if n == 1:  # the hold ends while the first page is being read
+            Job.unscoped.filter(status="running").update(locked_until=timezone.now() - timedelta(seconds=1))
+            jobs.run_all(1)
+        return ok(n)
+
+    engines[0].say = slow
+    document = desk.see(desk.add(desk.batch(), photo(1), photo(2)))
+    assert document["record"]["fields"][0]["value"] and engines[0].calls == 3
+    assert Job.unscoped.get(kind="document.read").status == "done"
+
+
+def test_a_control_character_does_not_break_the_files(desk):
+    batch = desk.batch()
+    assert approve(desk, desk.see(desk.add(batch)), name="طالب\x02 واحد")["status"] == "applied"
+    sheet = openpyxl.load_workbook(io.BytesIO(desk.ask("get", f"batches/{batch}/export?as_file=xlsx"))).active
+    assert sheet["B2"].value == "طالب واحد"
+
+
+def test_a_label_is_never_a_formula(desk):
+    fields = [{"key": "a", "label": "=1+1", "words": ["الاسم"], "type": "text", "rules": {}}]
+    template = desk.ask("post", "templates", {"name": "x", "fields": fields}, 201)["id"]
+    batch = desk.ask("post", "batches", {"name": "x", "template_id": template}, 201)["id"]
+    approve(desk, desk.see(desk.add(batch)))
+    sheet = openpyxl.load_workbook(io.BytesIO(desk.ask("get", f"batches/{batch}/export?as_file=xlsx"))).active
+    assert (sheet["B1"].data_type, sheet["B1"].value) == ("s", "'=1+1")
+
+
+def test_a_broken_invariant_stops_approving(desk):
+    document = desk.see(desk.add(desk.batch()))
+    record({"I9": 1})
+    assert approve(desk, document)["code"] == "halted"
+    record({"I9": 0})
+    assert approve(desk, document)["status"] == "applied"
+
+
+def test_work_survives_a_new_sign_in_and_a_lost_phone_holds_nothing(desk, sign_in):
+    batch, phone = desk.batch(), uuid.uuid7()
+    one, two = desk.add(batch), desk.add(batch, photo(9))
+    omar = sign_in("a", "omar", Role.ENTRY, client_id=phone)
+    omar.ask("post", f"batches/{batch}/lease", {"count": 2})
+    first, second = desk.see(one), desk.see(two)
+    desk.ask("post", f"devices/{omar.device_id}/revoke")
+    desk.ask("post", f"documents/{two}/open")  # free at once for someone else
+    again = sign_in("a", "omar", Role.ENTRY, client_id=phone)
+    assert approve(again, first, name="تصحيح ميداني")["status"] == "applied"
+    assert approve(again, second)["status"] == "applied"  # late, and nothing changed meanwhile
+
+
+def test_the_same_key_for_another_template_is_refused(desk):
+    first, second = desk.template("invoice")["id"], desk.template("certificate")["id"]
+    system = Client()
+    system.credentials(HTTP_AUTHORIZATION="Bearer " + desk.ask("post", "keys", {"name": "k"}, 201)["key"])
+
+    def send(template):
+        key, kind = {"Idempotency-Key": "same-key-1"}, "application/octet-stream"
+        path = f"/api/v1/documents?template_id={template}"
+        return system.post(path, photo(), headers=key, content_type=kind).status_code
+
+    assert [send(first), send(first), send(second)] == [201, 201, 409]

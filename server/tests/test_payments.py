@@ -11,9 +11,11 @@ import pytest
 import synth
 from django.db import DatabaseError, connection, connections, transaction
 
+from core import jobs
 from core.invariants import record, run
 from core.models import AuditEntry, Role, TenantSettings
 from core.tenancy import tenant_context
+from payments import reports
 from payments.models import Allocation, BankTransaction, PaymentClaim, StatementImport
 
 from .conftest import op
@@ -208,8 +210,6 @@ def test_unknown_columns_are_chosen_once(desk):
     assert bad["code"] == "bad_columns"
     roles = ["date", "description", "reference", "debit", "credit", "balance"]
     desk.ask("post", f"statements/{first['id']}/columns", {"roles": roles})
-    from core import jobs
-
     jobs.run_all()
     done = desk.ask("get", f"statements/{first['id']}")
     assert (done["status"], done["rows_new"], done["columns"]) == ("imported", 20, None)
@@ -379,10 +379,8 @@ def test_two_people_confirming_the_same_row_at_once(sign_in, tmp_path):
     client = sign_in()
     with tenant_context(client.tenant.id):
         client.account = client.ask("post", "accounts", {"bank": "b", "number": "1"}, 201)["id"]
-        file, _ = client.upload(pdf(tmp_path, ROWS[:20]), "table")
+        file, _ = client.upload(pdf(tmp_path, ROWS), "table")
         client.ask("post", "statements", {"account_id": client.account, "file_id": file}, 201)
-    from core import jobs
-
     jobs.run_all()
     row = BankTransaction.unscoped.filter(credit__gt=0).first()
     ids = []
@@ -406,6 +404,108 @@ def test_two_people_confirming_the_same_row_at_once(sign_in, tmp_path):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert sorted(results) == ["given"] + ["refused"] * 5
+
+
+# ------------------------------------------------------------ found in the review
+
+
+def test_a_reversed_or_refused_claim_never_confirms_the_next(paid):
+    paid.ask("post", "settings", {"auto_confirm": True})
+    first, second = paid.claim(), paid.claim(payer_name="آخر")
+    assert (first["status"], second["reason"]) == ("confirmed", "duplicate")
+    paid.decide(first, "reverse", note="أعاد البنك المبلغ")
+    assert paid.see(second)["claim"]["status"] == "matched"  # a person decides now
+    assert paid.claim(payer_name="ثالث")["status"] == "needs_review"
+    paid.ask("post", "settings", {"auto_confirm": False})
+    refused = paid.claim(CREDITS[1])
+    paid.ask("post", "settings", {"auto_confirm": True})
+    other = paid.claim(CREDITS[1], payer_name="آخر")
+    paid.decide(refused, "reject", note="صورة مزورة")
+    assert paid.see(other)["claim"]["status"] == "matched"
+
+
+def test_one_transfer_under_two_accounts_is_given_once(desk):
+    other = desk.ask("post", "accounts", {"bank": "بنك آخر", "number": "999"}, 201)["id"]
+    first = desk.bring(xlsx(ROWS), account=other)  # the wrong account
+    second = desk.bring(xlsx(ROWS))
+    assert any(f"في حساب آخر: {len(ROWS)}" in w for w in second["warnings"]) and first["warnings"] != second["warnings"]
+    a, b = desk.claim(), desk.claim(account_id=other, payer_name="آخر")
+    assert (a["status"], b["status"], b["reason"]) == ("matched", "needs_review", "duplicate")
+    answer = desk.ask("post", "claims/confirm", {"ids": [a["id"], b["id"]]})
+    assert answer["confirmed"] == [a["id"]]
+    # Given by hand under one account, to a claim with another number: the twin row is not offered again.
+    rows = desk.ask("get", f"transactions?q={CREDITS[1]['ref']}")["transactions"]
+    odd = desk.claim(CREDITS[1], reference="4455667788")
+    row = next(r for r in rows if r["account_id"] == other)
+    give = [{"transaction_id": row["id"], "amount": CREDITS[1]["credit"]}]
+    desk.decide(odd, "confirm", note="تحققت من البنك", allocations=give)
+    assert desk.claim(CREDITS[1])["reason"] == "already_used"
+
+
+def csv_file(rows, form):
+    lines = ["التاريخ,البيان,رقم العملية,مدين,دائن,الرصيد"] + [
+        f"{r['date'].strftime(form)},{r['text']},{r['ref']},,{r['credit'] / 100},{r['balance'] / 100}" for r in rows
+    ]
+    return "\n".join(lines)
+
+
+def daily(first, last):
+    return [
+        {"date": date(2026, 1, d), "text": "تحويل", "ref": f"77001100{d:03}", "credit": 100, "balance": 100 * d}
+        for d in range(first, last + 1)
+    ]
+
+
+def test_dates_that_read_two_ways_are_asked_about(desk):
+    short, whole = csv_file(daily(2, 10), "%m/%d/%Y").encode(), csv_file(daily(2, 24), "%m/%d/%Y").encode()
+    asked = desk.bring(short)
+    assert asked["status"] == "needs_columns" and BankTransaction.unscoped.count() == 0
+    assert asked["columns"]["dates"][0] == ["01/02/2026", "2026-02-01", "2026-01-02"]
+    desk.ask("post", f"statements/{asked['id']}/columns", {"date_order": "x"}, 400)
+    desk.ask("post", f"statements/{asked['id']}/columns", {"date_order": "month"})
+    jobs.run_all()
+    assert desk.ask("get", f"statements/{asked['id']}")["period_to"] == "2026-01-10"
+    assert desk.bring(whole)["rows_new"] == 14  # the periods overlap: nothing twice
+    assert desk.bring(short)["rows_new"] == 0  # and it is not asked again
+
+
+def test_a_longer_file_teaches_the_order_of_the_dates(desk):
+    assert desk.bring(csv_file(daily(2, 24), "%d/%m/%Y").encode())["rows_new"] == 23
+    assert desk.bring(csv_file(daily(2, 10), "%d/%m/%Y").encode())["rows_new"] == 0
+
+
+def test_a_statement_from_the_future_is_refused(desk):
+    row = daily(2, 4)
+    row[-1]["date"] = date.today() + timedelta(days=40)
+    assert "المستقبل" in desk.bring(csv_file(row, "%Y-%m-%d").encode())["problem"]
+
+
+@pytest.mark.parametrize("coding, more", [("cp1256", ""), ("cp1256", "\n"), ("utf-16", ""), ("utf-8-sig", "")])
+def test_the_ways_windows_saves_arabic(desk, coding, more):
+    done = desk.bring((csv_file(daily(2, 24), "%Y-%m-%d") + more).encode(coding))
+    assert (done["status"], done["rows_new"]) == ("imported", 23), done["problem"]
+
+
+def test_a_cut_report_is_not_given_as_a_file(paid, monkeypatch):
+    monkeypatch.setattr(reports, "MAX_ROWS", 1)
+    paid.claim(), paid.claim(CREDITS[1])
+    path = "reports/claims?start=2026-01-01&end=2027-12-31"
+    assert paid.ask("get", path)["cut"] is True
+    assert paid.ask("get", f"{path}&as_file=csv", status=422)["code"] == "too_many"
+
+
+def test_a_clerk_learns_nothing_from_a_taken_id(paid, sign_in):
+    claim, clerk = paid.claim(), sign_in("a", "clerk", Role.ENTRY)
+    same = op("claim.create", claim["id"], payer_name="x", reference="12345678", amount=1, paid_on="2026-11-01")
+    for _ in range(2):
+        answer = clerk.push(same)[0]
+        assert answer["entity"] is None and "rejected" in (answer["status"], answer.get("original"))
+
+
+def test_an_unregistered_number_is_kept(paid):
+    claim = paid.claim(payer_id="٢٠٢٣٠١", payer_name="أحمد")
+    assert (claim["payer_id"], claim["payer_name"]) == ("202301", "أحمد")
+    assert paid.ask("get", "claims?q=202301")["claims"][0]["id"] == claim["id"]
 
 
 # ------------------------------------------------------------ the payer's page
@@ -445,3 +545,15 @@ def test_payer_page_closed_or_picture_without_ticket(page):
     assert TenantSettings.unscoped.get().page_slug == "test-college"
     assert page.ask("post", "settings", {"page_slug": "verify"}, 400)["code"] == "invalid"
     assert uuid.UUID(page.account)
+
+
+def test_a_visitor_cannot_break_the_page_for_the_staff(page):
+    guest, row = page.guest, CREDITS[2]
+    for body in ([], {"payer_id": "a\0"}):
+        assert guest.post("/api/v1/public/test-college/payer", body, format="json").status_code == 404
+    ticket = guest.ask("post", "public/test-college/payer", {"payer_id": "2026-7"})["ticket"]
+    body = {"account_id": page.account, "reference": row["ref"], "amount": row["credit"], "paid_on": str(row["date"])}
+    path = "public/test-college/claims"
+    assert guest.ask("post", path, body | {"paid_on": "0001-01-01"}, 400, Payer_Ticket=ticket)["code"] == "invalid"
+    guest.ask("post", path, body | {"purpose": "a\x01b"}, 201, Payer_Ticket=ticket)
+    page.ask("get", "reports/claims?start=2026-01-01&end=2027-12-31&as_file=xlsx")
