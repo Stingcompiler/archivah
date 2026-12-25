@@ -19,9 +19,59 @@ export interface Conflict {
   version: number;
   created_at: string;
 }
+export interface Claim {
+  id: string;
+  number: number; // 0 until the server gives one
+  payer_id: string;
+  payer_name: string;
+  account_id: string | null;
+  reference: string;
+  amount: number; // smallest unit (I7)
+  currency: string;
+  paid_on: string;
+  purpose: string;
+  external_id: string;
+  file_id: string | null;
+  source: string;
+  status: "submitted" | "awaiting_statement" | "matched" | "needs_review" | "confirmed" | "rejected" | "reversed";
+  reason: string;
+  note: string;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+export interface DocField {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "choice" | "items";
+  value: string;
+  read_value: string;
+  second_value: string;
+  flag: "" | "not_read" | "rule" | "engines_differ" | "low_score" | "sum";
+  page: number | null;
+  box: [number, number, number, number] | null; // shares of the page: left, top, width, height
+}
+export interface Doc {
+  id: string;
+  batch_id: string;
+  number: number; // 0 until the server gives one
+  status: "local" | "reading" | "needs_review" | "approved" | "rejected";
+  external_ref: string;
+  pages: { number: number; file_id: string | null; problem: string }[];
+  record: {
+    id: string;
+    version: number;
+    template_version: number | null;
+    note: string;
+    lease: { device_id: string; user: string; expires_at: string } | null;
+    fields: DocField[];
+  } | null;
+}
 export interface EntityData {
   note: Note;
   syncconflict: Conflict;
+  paymentclaim: Claim;
+  document: Doc;
 }
 export type EntityType = keyof EntityData;
 export interface EntityRow<T extends EntityType = EntityType> {
@@ -33,7 +83,7 @@ export interface EntityRow<T extends EntityType = EntityType> {
 export interface OutboxItem {
   order: number;
   op_id: string;
-  type: "note.create" | "note.update" | "conflict.resolve";
+  type: "note.create" | "note.update" | "conflict.resolve" | "claim.create" | "document.create" | "document.review";
   entity_id: string;
   payload: Record<string, unknown>;
   created_at_device: string;
@@ -42,23 +92,41 @@ export interface OutboxItem {
 }
 export interface SessionInfo {
   user: { id: string; name: string };
-  tenant: { id: string; name: string };
+  tenant: { id: string; name: string; kind: "organisation" | "individual" };
   device_id: string;
   role: string;
   can_write: boolean;
+  halted: boolean;
   features: string[];
   csrf_token: string;
 }
 
-/** What is on this device (ARCHITECTURE 4.3). `captures` joins with the camera screens. */
+/** A picture or file taken here. It stays until the change that uses it has reached the server. */
+export interface Capture {
+  id: string; // also the upload's idempotency key: a repeated upload is the same upload
+  purpose: "" | "document";
+  data: ArrayBuffer; // not a Blob: WebKit refuses to keep those in a private window
+  type: string;
+  created_at: number;
+  uploaded: boolean;
+  sent: number; // bytes the server has
+}
+
+/** What is on this device (ARCHITECTURE 4.3). */
 class LocalDb extends Dexie {
   outbox!: EntityTable<OutboxItem, "order">;
   entities!: Table<EntityRow, [EntityType, string]>;
+  captures!: EntityTable<Capture, "id">;
+  /** Page pictures brought here for reviewing without a network. */
+  pictures!: Table<{ id: string; batch_id: string; data: ArrayBuffer }, string>;
+  /** The last answer of each work list, for looking without a network. Never bank rows (R13). */
+  lists!: Table<{ path: string; data: unknown; at: number }, string>;
   meta!: Table<{ key: string; value: unknown }, string>;
 
   constructor() {
     super("archivah");
     this.version(1).stores({ outbox: "++order, op_id, entity_id", entities: "[type+id], type", meta: "key" });
+    this.version(2).stores({ captures: "id", pictures: "id, batch_id", lists: "path" });
   }
 }
 export const db = new LocalDb();
@@ -72,6 +140,4 @@ export const pendingItems = () => db.outbox.orderBy("order").filter((i) => i.sta
 
 /** Signing out leaves nothing of the organisation on the device. */
 export const wipe = () =>
-  db.transaction("rw", db.outbox, db.entities, db.meta, async () => {
-    await Promise.all([db.outbox.clear(), db.entities.clear(), db.meta.clear()]);
-  });
+  db.transaction("rw", db.tables, async () => { await Promise.all(db.tables.map((t) => t.clear())); });

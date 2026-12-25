@@ -1,8 +1,9 @@
 "use client";
 
 import { liveQuery } from "dexie";
+import { useSearchParams } from "next/navigation";
 import { type DependencyList, useEffect, useState, useSyncExternalStore } from "react";
-import { type Conflict, db, getMeta, type Note, type OutboxItem, type SessionInfo } from "./db";
+import { type Claim, type Conflict, db, type Doc, getMeta, type Note, type OutboxItem, type SessionInfo, setMeta } from "./db";
 import { getStatus, onStatus, type SyncStatus } from "./sync";
 
 /** The current answer of a local query, kept up to date. `undefined` only until the first answer. */
@@ -37,3 +38,30 @@ export const useNotes = () =>
     return rows.map((r) => ({ note: r.data as Note, synced_at: r.synced_at }))
       .sort((a, b) => (a.note.id < b.note.id ? 1 : -1)); // UUIDv7: newest first
   });
+
+/** What this device entered, newest first, with where each one stands on its way. */
+export const useMyClaims = () =>
+  useLive<Claim[]>(async () => {
+    const rows = await db.entities.where("type").equals("paymentclaim").toArray();
+    return rows.map((r) => r.data as Claim).sort((a, b) => (a.id < b.id ? 1 : -1));
+  });
+export const useDocs = (batch_id: string) =>
+  useLive<Doc[]>(async () => {
+    const rows = await db.entities.where("type").equals("document").toArray();
+    return rows.map((r) => r.data as Doc).filter((d) => d.batch_id === batch_id)
+      .sort((a, b) => (a.number || Infinity) - (b.number || Infinity) || (a.id < b.id ? -1 : 1));
+  }, [batch_id]);
+
+/** A choice kept on this device. The screen follows the finger, not the store. */
+export function useSetting<T>(key: string, before: T): [T, (value: T) => void] {
+  const kept = useLive(() => getMeta<T>(key), [key]);
+  const [chosen, setChosen] = useState<T>();
+  return [chosen ?? kept ?? before, (value) => { setChosen(value); void setMeta(key, value); }];
+}
+
+/** The part of the address after "?". The whole app is static files, so an id cannot be part of the path. */
+export const useParam = (name: string) => useSearchParams().get(name) ?? "";
+
+export function useOnline(): boolean {
+  return useSyncStatus().connection !== "offline";
+}

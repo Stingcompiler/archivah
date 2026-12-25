@@ -1,10 +1,10 @@
 import { api, ApiError, Unreachable } from "./api";
-import { type Conflict, db, type EntityData, type EntityType, getMeta, type Note, type OutboxItem, pendingItems,
-         type SessionInfo, setMeta } from "./db";
+import { capturesOf, tidyCaptures, uploadCapture } from "./captures";
+import { type Claim, type Conflict, db, type Doc, type EntityData, type EntityType, getMeta, type Note, type OutboxItem,
+         pendingItems, type SessionInfo, setMeta } from "./db";
 import { uuid7 } from "./uuid7";
 
 const BATCH = 50;
-const SCOPES = ["notes", "conflicts:mine"];
 
 export type Connection = "unknown" | "online" | "offline" | "signed_out" | "server_error";
 export interface SyncStatus {
@@ -34,18 +34,23 @@ interface PullPage {
   more: boolean;
 }
 
-const entityOf = (item: OutboxItem): EntityType => (item.type === "conflict.resolve" ? "syncconflict" : "note");
+const KINDS: Record<string, EntityType> = {
+  note: "note", conflict: "syncconflict", claim: "paymentclaim", document: "document" };
+export const entityOf = (type: OutboxItem["type"]): EntityType => KINDS[type.split(".")[0]!]!;
+const versionOf = (data: EntityData[EntityType] | null | undefined) =>
+  data && ("record" in data ? data.record?.version : data.version);
 
 /** Takes in the server's answer about one operation. Nothing leaves the outbox any other way. */
 async function settle(item: OutboxItem, result: PushResult) {
-  const type = entityOf(item);
-  await db.transaction("rw", db.outbox, db.entities, async () => {
+  const type = entityOf(item.type);
+  await db.transaction("rw", db.outbox, db.entities, db.captures, async () => {
     const outcome = result.status === "duplicate" ? result.original : result.status;
     if (outcome === "rejected") {
       // Kept, with its reason, until the user has seen it.
       await db.outbox.update(item.order, { state: "rejected", reason: result.message_ar || "رفض الخادم هذا التغيير." });
     } else {
       await db.outbox.delete(item.order);
+      await db.captures.bulkDelete(capturesOf(item)); // the server has the picture now
     }
     const later = await db.outbox.where("entity_id").equals(item.entity_id).filter((i) => i.state !== "rejected").count();
     if (result.entity && !later)
@@ -59,7 +64,27 @@ async function push() {
   for (;;) {
     const waiting = await pendingItems();
     if (!waiting.length) return;
-    const batch = waiting.slice(0, BATCH);
+    // In order. A change goes only after its pictures have arrived.
+    const ready = [];
+    for (const item of waiting.slice(0, BATCH)) {
+      const missing = (await db.captures.bulkGet(capturesOf(item))).filter((c) => c && !c.uploaded);
+      if (!missing.length) { ready.push(item); continue; }
+      if (ready.length) break;
+      if (await heldForWifi()) return;
+      set({ sending: { done, total: done + waiting.length } });
+      await db.outbox.update(item.order, { state: "sending" });
+      try {
+        for (const capture of missing) await uploadCapture(capture!.id);
+        ready.push(item);
+      } catch (why) {
+        if (!(why instanceof ApiError) || why.status === 401 || why.status >= 500 || why.status === 429) throw why;
+        // This picture will never be accepted. It must not hold up what comes after it.
+        await db.outbox.update(item.order, { state: "rejected", reason: why.message_ar || "رفض الخادم الصورة." });
+      }
+      break;
+    }
+    if (!ready.length) continue;
+    const batch = ready;
     set({ sending: { done, total: done + waiting.length } });
     await db.outbox.where("order").anyOf(batch.map((i) => i.order)).modify({ state: "sending" });
     const { results } = await api<{ results: PushResult[] }>("/sync/push", {
@@ -77,6 +102,14 @@ async function push() {
   }
 }
 
+/** Many pages on mobile data cost money: they wait for Wi-Fi unless the user says otherwise (ARCHITECTURE 4.6). */
+const MANY = 10;
+export async function heldForWifi(): Promise<boolean> {
+  const link = (navigator as unknown as { connection?: { type?: string } }).connection;
+  if (link?.type !== "cellular" || (await getMeta<boolean>("wifi_only")) === false) return false;
+  return (await db.captures.filter((c) => c.purpose === "document" && !c.uploaded).count()) > MANY;
+}
+
 async function pull(scope: string) {
   for (;;) {
     const since = (await getMeta<number>(`since:${scope}`)) ?? 0;
@@ -87,7 +120,7 @@ async function pull(scope: string) {
         if (await db.outbox.where("entity_id").equals(change.id).filter((i) => i.state !== "rejected").count()) continue;
         const known = await db.entities.get([change.type, change.id]);
         // This device's own change comes back here too: it keeps its confirmation.
-        const synced_at = known?.data.version === change.data?.version ? known?.synced_at : undefined;
+        const synced_at = versionOf(known?.data) === versionOf(change.data) ? known?.synced_at : undefined;
         if (change.data) await db.entities.put({ type: change.type, id: change.id, data: change.data, synced_at });
         else await db.entities.delete([change.type, change.id]);
       }
@@ -95,6 +128,16 @@ async function pull(scope: string) {
     });
     if (!page.more) return;
   }
+}
+
+/** Batches whose records are on this device for reviewing. */
+export const followed = async () => (await getMeta<string[]>("batches")) ?? [];
+
+async function scopes(): Promise<string[]> {
+  const session = await getMeta<SessionInfo>("session");
+  const has = (unit: string) => session?.features.includes(unit);
+  return ["notes", "conflicts:mine", ...(has("payments") && session?.can_write ? ["claims:mine"] : []),
+          ...(has("documents") ? (await followed()).map((id) => `batch:${id}`) : [])];
 }
 
 async function refreshSession() {
@@ -112,7 +155,14 @@ async function syncOnce() {
     await refreshSession();
     set({ connection: "online" });
     await push();
-    for (const scope of SCOPES) await pull(scope);
+    for (const scope of await scopes()) {
+      try {
+        await pull(scope);
+      } catch (why) {
+        // A unit or a role that changed: the rest still syncs.
+        if (!(why instanceof ApiError && why.status === 403)) throw why;
+      }
+    }
     await setMeta("last_sync", Date.now());
   } catch (error) {
     if (error instanceof Unreachable) set({ connection: "offline" });
@@ -192,15 +242,63 @@ export async function resolveConflict(conflict: Conflict, choice: "mine" | "serv
   requestSync();
 }
 
-/** Drops a change the server refused. A note that never reached the server goes with it. */
+/** Drops a change the server refused. Something that never reached the server goes with it. */
 export async function discardRejected(item: OutboxItem): Promise<void> {
-  await db.transaction("rw", db.outbox, db.entities, async () => {
+  await db.transaction("rw", db.outbox, db.entities, db.captures, async () => {
     await db.outbox.delete(item.order);
-    if (item.type === "note.create") {
-      const row = await db.entities.get(["note", item.entity_id]);
-      if ((row?.data as Note | undefined)?.version === 0) await db.entities.delete(["note", item.entity_id]);
+    await db.captures.bulkDelete(capturesOf(item));
+    if (item.type.endsWith(".create")) {
+      const key: [EntityType, string] = [entityOf(item.type), item.entity_id];
+      if (!versionOf((await db.entities.get(key))?.data)) await db.entities.delete(key);
     }
   });
+}
+
+/** Sends a refused change again as a new one, after the reason has been dealt with. */
+export async function tryAgain(item: OutboxItem): Promise<void> {
+  await db.outbox.update(item.order, { state: "waiting", op_id: uuid7(), reason: undefined });
+  requestSync();
+}
+
+export type NewClaim = Pick<Claim, "payer_id" | "payer_name" | "account_id" | "reference" | "amount" | "currency" | "paid_on" | "purpose">;
+export async function createClaim(data: NewClaim, capture_id: string | null): Promise<string> {
+  const id = uuid7();
+  const now = new Date().toISOString();
+  await db.transaction("rw", db.outbox, db.entities, async () => {
+    await db.entities.put({ type: "paymentclaim", id, data: {
+      ...data, id, number: 0, external_id: "", file_id: null, source: "staff", status: "submitted", reason: "", note: "",
+      version: 0, created_at: now, updated_at: now } });
+    await enqueue("claim.create", id, { ...data, capture_id });
+  });
+  requestSync();
+  return id;
+}
+
+export async function createDocument(batch_id: string, captures: string[], split = false): Promise<void> {
+  const id = uuid7();
+  await db.transaction("rw", db.outbox, db.entities, async () => {
+    await db.entities.put({ type: "document", id, data: {
+      id, batch_id, number: 0, status: "local", external_ref: "", record: null,
+      pages: captures.map((_, i) => ({ number: i + 1, file_id: null, problem: "" })) } });
+    await enqueue("document.create", id, { batch_id, captures, split });
+  });
+  requestSync();
+}
+
+/** `values` are what the reviewer wants now. What they were looking at goes along, so nothing unseen is approved. */
+export async function reviewDocument(doc: Doc, values: Record<string, string>, decision: "" | "approved" | "rejected",
+                                     note: string): Promise<void> {
+  const seen = doc.record!.fields;
+  const fields_seen = Object.fromEntries(
+    seen.filter((f) => decision === "approved" || values[f.key] !== f.value)
+      .map((f) => [f.key, { from: f.value, to: values[f.key] ?? f.value }]));
+  await db.transaction("rw", db.outbox, db.entities, async () => {
+    await db.entities.put({ type: "document", id: doc.id, data: {
+      ...doc, status: decision || doc.status,
+      record: { ...doc.record!, note, fields: seen.map((f) => ({ ...f, value: values[f.key] ?? f.value })) } } });
+    await enqueue("document.review", doc.id, { fields_seen, decision, note });
+  });
+  requestSync();
 }
 
 /** Keeps the device up to date while the app is open. Returns how to stop it. */
@@ -218,6 +316,7 @@ export function startSync(): () => void {
   };
   const now = () => void tick();
   const offline = () => set({ connection: "offline" });
+  void tidyCaptures().catch(() => {});
   void tick();
   addEventListener("online", now);
   addEventListener("offline", offline);

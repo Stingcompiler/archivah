@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { Logo } from "@/components/Logo";
+import { Entrance } from "@/components/Entrance";
 import { Button, Input } from "@/components/ui";
 import { ApiError, Unreachable } from "@/lib/api";
 import { OtherAccountsWork, signIn } from "@/lib/session";
@@ -38,9 +38,7 @@ export default function Login() {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-content flex-col justify-center gap-6 px-gutter py-8 lg:w-1/3">
-      <h1><Logo variant="stacked" className="mx-auto h-auto w-1/2 dark-hidden" />
-        <Logo variant="stacked" tone="reversed" className="mx-auto h-auto w-1/2 light-hidden" decorative /></h1>
+    <Entrance>
       {unsent > 0 ? (
         <section className="flex flex-col gap-4">
           <p>على هذا الجهاز {countItems(unsent)} لم تُرفع من حساب آخر. سجّل الدخول بالحساب السابق لرفعها، أو احذفها وتابع.</p>
@@ -67,6 +65,6 @@ export default function Login() {
           <Button type="submit" busy={busy} full>تسجيل الدخول</Button>
         </form>
       )}
-    </main>
+    </Entrance>
   );
 }

@@ -1,17 +1,19 @@
 "use client";
 
+import { ChevronLeft } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { Banner, Button, Dialog, PageTitle } from "@/components/ui";
+import { has, seesAll } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
-import { useSession } from "@/lib/hooks";
+import type { SessionInfo } from "@/lib/db";
+import { useSession, useSetting } from "@/lib/hooks";
+import { roles } from "@/lib/labels";
 import { signOut, unsentAfterTrying } from "@/lib/session";
 import { countItems, dateTime } from "@/lib/text";
 
-const roles: Record<string, string> = {
-  admin: "مدير المؤسسة", finance: "موظف المالية", entry: "موظف الإدخال", reviewer: "مراجع",
-};
 const card = "flex flex-col gap-3 rounded-lg border border-line bg-surface p-4";
 
 interface InstallPrompt extends Event { prompt(): Promise<void> }
@@ -135,6 +137,48 @@ function Devices() {
   );
 }
 
+function Places({ session: s }: { session: SessionInfo }) {
+  const admin = s.role === "admin", person = s.tenant.kind === "individual";
+  const all: [string, string, boolean][] = [
+    ["/statements/", "كشوف الحساب", has(s, "payments") && seesAll(s)],
+    ["/transfers/", "حركات الكشف", has(s, "payments") && seesAll(s)],
+    ["/report/", "تقرير الفترة", has(s, "payments") && seesAll(s)],
+    ["/archive/", "أرشيف المستندات", has(s, "documents")],
+    ["/templates/", "قوالب المستندات", has(s, "documents") && admin],
+    ["/credit/", "الرصيد والشحن", person],
+    ["/notes/", "الملاحظات", !person],
+    ["/settings/", "إعدادات المؤسسة", admin && !person],
+  ];
+  return (
+    <nav aria-label="بقية الشاشات">
+      <ul className="rounded-lg border border-line bg-surface">
+        {all.filter(([, , show]) => show).map(([href, label]) => (
+          <li key={href} className="border-b border-line last:border-b-0">
+            <Link href={href} className="flex min-h-touch items-center justify-between gap-3 rounded-lg px-4 font-medium">
+              {label}<ChevronLeft size={20} aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function WifiOnly() {
+  const [only, setOnly] = useSetting("wifi_only", true);
+  return (
+    <section className={card}>
+      <h2 className="text-heading font-bold">رفع الصور الكثيرة</h2>
+      <label className="flex min-h-touch items-center gap-3">
+        <input type="checkbox" className="size-5 shrink-0 accent-brand" checked={only}
+          onChange={(e) => setOnly(e.target.checked)} />
+        انتظر Wi-Fi حين يزيد المنتظر على 10 صور مستندات
+      </label>
+      <p className="text-small text-ink-muted">بعض المتصفحات، ومنها متصفح iPhone، لا تخبر التطبيق بنوع الشبكة، فيبدأ الرفع عند أي اتصال.</p>
+    </section>
+  );
+}
+
 function More() {
   const session = useSession();
   const router = useRouter();
@@ -158,7 +202,9 @@ function More() {
         <p>{session.user.name} · {roles[session.role]}</p>
         <Button kind="secondary" busy={busy} onClick={() => void leave()}>تسجيل الخروج</Button>
       </section>
+      <Places session={session} />
       <Install />
+      {has(session, "documents") && <WifiOnly />}
       <Storage />
       <Theme />
       {session.role === "admin" && <Devices />}
