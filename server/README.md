@@ -88,4 +88,6 @@ uv run python manage.py watch --show    # الأرقام: الطوابير، و�
 
 ## النشر
 
-`ARCHIVAH_ENV=production` يجعل الإعدادات التالية إلزامية: `ARCHIVAH_SECRET_KEY` و `ARCHIVAH_HOSTS` و `ARCHIVAH_ORIGINS` و `ARCHIVAH_DB_*` و `ARCHIVAH_MEDIA`. يلزم معها `ARCHIVAH_REDIS_URL` لحد المحاولات وللمهام، و `ARCHIVAH_SITE` عنواناً للروابط. العنوان الواحد للتطبيق والخادم في `deploy/Caddyfile`. النسخ الاحتياطي في `tools/backup/README.md`. الملفات والقاعدة غير مشفّرة من التطبيق، فيلزم أن يكون قرص الخادم مشفّراً (س21).
+الخطوات في `deploy/README.md`، وما يلي تفصيل إعداداتها.
+
+`ARCHIVAH_ENV=production` يجعل الإعدادات التالية إلزامية: `ARCHIVAH_SECRET_KEY` و `ARCHIVAH_HOSTS` و `ARCHIVAH_ORIGINS` و `ARCHIVAH_DB_*` و `ARCHIVAH_MEDIA`. يلزم معها `ARCHIVAH_REDIS_URL` لحد المحاولات وللمهام، و `ARCHIVAH_SITE` عنواناً للروابط. العنوان الواحد للتطبيق والخادم في `deploy/Caddyfile`. النسخ الاحتياطي في `tools/backup/README.md`. الملفات والقاعدة غير مشفّرة من التطبيق، فتوضعان في الحاوية المشفّرة التي ينشئها `deploy/vault.sh` (س21).

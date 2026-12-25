@@ -96,7 +96,8 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
     "EXCEPTION_HANDLER": "core.errors.handler",
-    "NUM_PROXIES": 1,
+    # How many of our own proxies stand before the app. The rate limits need the visitor's address, not a proxy's.
+    "NUM_PROXIES": int(os.environ.get("ARCHIVAH_PROXIES", "1")),
     "DEFAULT_THROTTLE_RATES": {
         "login_address": "30/min",
         "login_name": "10/min",

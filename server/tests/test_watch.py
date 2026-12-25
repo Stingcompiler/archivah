@@ -39,17 +39,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(500 if name in self.server.refuse else 200)
         self.end_headers()
         self.wfile.write(body)
-        return name not in self.server.refuse
 
     def do_GET(self):
         beat = self.path == "/beat"
-        if self.answer(b"" if beat else self.server.health) and beat:
+        if beat and "beat" not in self.server.refuse:
             self.server.beats += 1
+        self.answer(b"" if beat else self.server.health)
 
     def do_POST(self):
         text = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["text"]
-        if self.answer():
-            self.server.said.append(text)
+        if "chat" not in self.server.refuse:
+            self.server.said.append(text)  # before the answer: the test goes on as soon as it has it
+        self.answer()
 
     def log_message(self, *args):
         pass
