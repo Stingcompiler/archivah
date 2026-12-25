@@ -1,0 +1,25 @@
+/// <reference lib="webworker" />
+import { cleanupOutdatedCaches, precacheAndRoute } from "workbox-precaching";
+import { pendingItems } from "./lib/db";
+import { getStatus, runSync } from "./lib/sync";
+
+declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: { url: string; revision: string | null }[] };
+
+// The whole app is kept on the device, so opening it never waits for the network.
+// API calls are not touched here: their data lives in the local database.
+precacheAndRoute(self.__WB_MANIFEST, { directoryIndex: "index.html", ignoreURLParametersMatching: [/^_rsc$/] });
+cleanupOutdatedCaches();
+
+self.addEventListener("message", (event) => {
+  if (event.data === "use-new-version") void self.skipWaiting();
+});
+
+// Android: send what is waiting when the network returns, even with the app closed.
+self.addEventListener("sync", (event) => {
+  const sync = event as ExtendableEvent & { tag: string };
+  if (sync.tag === "outbox")
+    sync.waitUntil(runSync().then(async () => {
+      // Failing asks the browser to try again later.
+      if (getStatus().connection === "offline" && (await pendingItems()).length) throw new Error("still offline");
+    }));
+});

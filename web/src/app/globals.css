@@ -1,0 +1,122 @@
+@layer theme, base, components, utilities;
+@import "../generated/tokens.css";
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Only roles from design/tokens.css exist as classes: Tailwind's own palette and sizes are not loaded (R19). */
+@theme reference inline {
+  --color-*: initial;
+  --color-ground: var(--color-ground);
+  --color-surface: var(--color-surface);
+  --color-surface-subtle: var(--color-surface-subtle);
+  --color-ink: var(--color-ink);
+  --color-ink-muted: var(--color-ink-muted);
+  --color-line: var(--color-line);
+  --color-control: var(--color-control-border);
+  --color-brand: var(--color-brand);
+  --color-brand-strong: var(--color-brand-strong);
+  --color-brand-tint: var(--color-brand-tint);
+  --color-on-brand: var(--color-on-brand);
+  --color-link: var(--color-link);
+  --color-nav: var(--color-nav);
+  --color-on-nav: var(--color-on-nav);
+  --color-nav-muted: var(--color-nav-muted);
+  --color-nav-active: var(--color-nav-active);
+  --color-nav-line: var(--color-nav-line);
+  --color-ok: var(--color-ok-text);
+  --color-ok-bg: var(--color-ok-bg);
+  --color-warn: var(--color-warn-text);
+  --color-warn-bg: var(--color-warn-bg);
+  --color-danger: var(--color-danger-text);
+  --color-danger-bg: var(--color-danger-bg);
+  --color-danger-border: var(--color-danger-border);
+  --color-neutral: var(--color-neutral-text);
+  --color-neutral-bg: var(--color-neutral-bg);
+
+  --font-heading: var(--font-heading);
+  --font-body: var(--font-body);
+  --font-weight-regular: var(--weight-regular);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+  --font-weight-bold: var(--weight-bold);
+  --text-display: var(--text-display);
+  --text-display--line-height: var(--leading-heading);
+  --text-title: var(--text-title);
+  --text-title--line-height: var(--leading-heading);
+  --text-heading: var(--text-heading);
+  --text-heading--line-height: var(--leading-heading);
+  --text-body: var(--text-body);
+  --text-body--line-height: var(--leading-body);
+  --text-small: var(--text-small);
+  --text-small--line-height: var(--leading-body);
+  --text-caption: var(--text-caption);
+  --text-caption--line-height: var(--leading-body);
+
+  --spacing-0: 0px;
+  --spacing-1: var(--space-1);
+  --spacing-2: var(--space-2);
+  --spacing-3: var(--space-3);
+  --spacing-4: var(--space-4);
+  --spacing-5: var(--space-5);
+  --spacing-6: var(--space-6);
+  --spacing-8: var(--space-8);
+  --spacing-10: var(--space-10);
+  --spacing-12: var(--space-12);
+  --spacing-gutter: var(--gutter);
+  --spacing-control: var(--control-h);
+  --spacing-touch: var(--touch-min);
+  --spacing-bottomnav: var(--bottom-nav-h);
+  --spacing-side: var(--nav-w);
+  --spacing-content: var(--content-max);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-pill: var(--radius-pill);
+
+  --breakpoint-md: 48rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 80rem;
+}
+
+@layer base {
+  html {
+    color-scheme: light dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  body {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  h1, h2, h3 { font-family: var(--font-heading); }
+  button, a, select { touch-action: manipulation; }
+  :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  /* On the dark bar the ring needs a light line to be seen. */
+  .on-dark :focus-visible { box-shadow: 0 0 0 2px var(--color-nav), 0 0 0 4px var(--color-on-nav); }
+  dialog::backdrop { background: var(--color-nav); opacity: 0.6; }
+}
+
+@layer components {
+  /* The logo is a file, so the dark mode swaps files. */
+  .light-hidden { display: none; }
+  :root[data-theme="dark"] .light-hidden { display: block; }
+  :root[data-theme="dark"] .dark-hidden { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .light-hidden { display: block; }
+    :root:not([data-theme="light"]) .dark-hidden { display: none; }
+  }
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+  .safe-top { padding-top: env(safe-area-inset-top); }
+  /* Room for the fixed bottom bar. */
+  .above-nav { padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + var(--space-8)); }
+  .layer-nav { z-index: var(--z-nav); }
+  .layer-sync { z-index: var(--z-syncbar); }
+  @media (min-width: 64rem) {
+    .above-nav { padding-bottom: var(--space-12); }
+  }
+}

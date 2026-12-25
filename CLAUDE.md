@@ -2,7 +2,7 @@
 
 منتج متعدد المؤسسات يطابق المدفوعات مع كشوف الحساب ويعالج المستندات. المالك: مصعب علي (Sting Systems).
 
-**المرحلة الحالية: 0 فقط.** لا كود منتج، ولا تجاوز للبوابة G0 دون موافقة المالك المكتوبة.
+**المرحلة الحالية: 1 (الأساس المشترك).** وافق المالك على G0 لهذه المرحلة وحدها. لا تبدأ المدفوعات (المرحلة 2) قبل كشف حقيقي في `samples/private/statements/`، ولا تتجاوز بوابة دون موافقته المكتوبة.
 
 ## المراجع بترتيب القراءة
 
@@ -31,13 +31,24 @@
 - ما يُكتب للمالك بالعربية. الكود والمعرّفات بالإنجليزية.
 - المستودع عام: لا يُكتب فيه ما لا يصلح للنشر.
 
+## المجلدات
+
+- `server/` الخادم والقاعدة والمزامنة. كل استعلام داخل `tenant_context`، وكل كتابة تمر بـ `core/journal.py`.
+- `web/` التطبيق. الألوان والمقاسات من `design/tokens.css` وحده، و `web/src/generated` و `web/public` يولّدهما البناء.
+- `tools/phase0/` سكربتات المرحلة 0.
+
 ## الأوامر
+
+```bash
+tools/dev/run.sh                                    # المنصة كلها على http://localhost:8080 بعد بناء web
+cd server && uv run pytest && uv run python manage.py check_invariants   # بعد tools/dev/db.sh start
+cd web && npm run build && npm test && npm run e2e  # e2e على قاعدة ومنافذ منفصلة، بمتصفح Chrome المثبت
+```
 
 من داخل `tools/phase0/`:
 
 ```bash
-uv sync                               # تجهيز البيئة
-uv run pytest                         # اختبارات السكربتات بكشوف مصطنعة
+uv sync && uv run pytest              # التجهيز والاختبارات
 uv run python analyze_statements.py   # T0.2 على samples/private/statements
 uv run python match_receipts.py --init   # إنشاء truth.csv ليملأه المالك
 uv run python match_receipts.py       # T0.3
@@ -46,5 +57,3 @@ uv run python score_ocr.py            # T0.6
 ```
 
 بقية الأوامر في `tools/phase0/README.md`.
-
-لا أوامر تشغيل للمنتج بعد.
