@@ -37,7 +37,7 @@ export const claimEvents: Record<string, string> = {
 
 export const statementStatus: Record<string, [Tone, string]> = {
   uploaded: ["warn", "قيد القراءة"],
-  needs_columns: ["warn", "حدد الأعمدة"],
+  needs_columns: ["warn", "ينتظر اختيارك"],
   imported: ["ok", "مقبول"],
   rejected: ["danger", "مرفوض"],
 };

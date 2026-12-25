@@ -138,6 +138,21 @@ export const setMeta = (key: string, value: unknown) => db.meta.put({ key, value
 
 export const pendingItems = () => db.outbox.orderBy("order").filter((i) => i.state !== "rejected").toArray();
 
+/** An answer that was on its way when someone signed out. The next person must not find it here. */
+export class SignedOut extends Error {}
+export const deviceNow = async () => (await getMeta<SessionInfo>("session"))?.device_id;
+/** Writes what the server said, only while the sign-in that asked for it is still the one on this device. */
+export function keepFor<T>(device: string | undefined, tables: Table[], write: () => Promise<T>): Promise<T> {
+  return db.transaction("rw", [...tables, db.meta], async () => {
+    if (!device || (await deviceNow()) !== device) throw new SignedOut();
+    return write();
+  });
+}
+
+/** Work here that the server does not have: waiting changes, and documents photographed and not finished. */
+export const unsent = async () =>
+  (await db.outbox.count()) + Object.keys((await getMeta<Record<string, string[]>>("drafts")) ?? {}).length;
+
 /** Signing out leaves nothing of the organisation on the device. */
 export const wipe = () =>
   db.transaction("rw", db.tables, async () => { await Promise.all(db.tables.map((t) => t.clear())); });

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { bar, closeAll, desktop, open, receipt, statement, today } from "./helpers";
+import { bar, closeAll, desktop, look, open, receipt, statement, today } from "./helpers";
 
 test.afterEach(({ browser }) => closeAll(browser));
 
@@ -179,7 +179,7 @@ test("القبول: مؤسسة جديدة تُعِدّ نفسها دون مسا�
   const guest = await (await browser.newContext(contextOptions)).newPage();
   await guest.goto(link);
   await expect(guest.getByText("دعوة للعمل في معهد النيل")).toBeVisible();
-  await guest.getByLabel("اختر كلمة مرور").fill("browser tests only");
+  await guest.getByLabel("كلمة المرور").fill("browser tests only");
   await guest.getByRole("button", { name: "انضمام" }).click();
   await expect(guest.getByRole("heading", { name: "المطالبات" })).toBeVisible();
 
@@ -231,4 +231,53 @@ test("المراجع يرى ولا يقرر، وموظف الإدخال لا ي�
   await expect(clerk.getByRole("link", { name: "كشوف الحساب" })).toHaveCount(0);
   await clerk.goto("/transfers/");
   await expect(clerk.getByText("لا تسمح صلاحيتك")).toBeVisible();
+});
+
+test("تاريخ يُقرأ على وجهين يُسأل عنه مرة واحدة", async ({ browser }) => {
+  const [desk] = await open(browser, "fatima", desktop, undefined, "/statements/");
+  await desk.getByLabel("رفع كشف حساب").setInputFiles(statement([["02/03/2026", "وارد", next(), 5], ["04/03/2026", "وارد", next(), 6]]));
+  const question = desk.getByText(/ما معنى التاريخ/);
+  await expect(question).toContainText("02/03/2026");
+  await look(desk, "date-question");
+  await question.locator("..").getByRole("button").first().click(); // the day first
+  await expect(desk.getByText("مقبول").first()).toBeVisible();
+  await expect(question).toHaveCount(0);
+  await desk.reload();
+  await desk.getByLabel("رفع كشف حساب").setInputFiles(statement([["05/03/2026", "وارد", next(), 7], ["06/03/2026", "وارد", next(), 8]]));
+  await expect(desk.getByText("مطالبات طابقت حركات").first()).toBeVisible();
+  await expect(question).toHaveCount(0);
+});
+
+test("ما كُتب في المطالبة يبقى إن أُغلق التطبيق، والمرفوضة تُصحَّح", async ({ browser, contextOptions }) => {
+  const [phone, context] = await open(browser, "khalid", contextOptions);
+  const reference = next();
+  await phone.goto("/claims/new/");
+  await phone.getByLabel("اختر من الصور").setInputFiles({ name: "r.jpg", mimeType: "image/jpeg", buffer: await receipt(browser) });
+  await expect(phone.getByAltText("الإشعار الملتقط")).toBeVisible();
+  await phone.getByLabel("اسم الدافع").fill("سعاد");
+  await phone.close();
+  const again = await context.newPage();
+  await again.goto("/claims/new/");
+  await expect(again.getByText("هذا ما كتبته ولم تحفظه.")).toBeVisible();
+  await expect(again.getByLabel("اسم الدافع")).toHaveValue("سعاد");
+  await expect(again.getByAltText("الإشعار الملتقط")).toBeVisible();
+  await again.getByLabel("رقم العملية").fill("");
+  await again.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(again.getByLabel("رقم العملية")).toBeFocused(); // the first thing that is wrong
+  await again.getByLabel("رقم العملية").fill(reference);
+  await again.getByLabel(/^المبلغ/).fill("50");
+  // The server refuses what the form lets through: a date from another age.
+  await again.getByLabel("تاريخ السداد").fill("2001-01-01");
+  await again.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(again).toHaveURL(/\/claims\/$/);
+  await again.goto("/pending/");
+  await expect(again.getByRole("button", { name: "أرسل بلا صورة" })).toBeVisible();
+  await look(again, "refused-claim");
+  await again.getByRole("link", { name: "صحّح البيانات" }).click();
+  await expect(again.getByLabel("رقم العملية")).toHaveValue(reference);
+  await again.getByLabel("تاريخ السداد").fill(today());
+  await again.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect(again.getByTestId("mine").getByRole("listitem").filter({ hasText: reference })).toHaveCount(1);
+  await again.goto("/pending/");
+  await expect(again.getByText("لا شيء بانتظار الرفع.")).toBeVisible();
 });

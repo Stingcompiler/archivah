@@ -30,6 +30,7 @@ const fresh = (): Draft => ({ values: { payer_id: "", reference: "", amount: "",
 let draft = fresh();
 let info: Info | undefined;
 let ticket = "";
+let picking: Promise<void> | undefined; // a chosen picture that is still being made smaller
 let round = 0; // a newer picture makes an older reading useless
 
 // ------------------------------------------------------------- on this phone
@@ -125,9 +126,12 @@ function changed() {
 // ----------------------------------------------------------- picture reading
 
 async function sendPicture(): Promise<Reading | undefined> {
-  if (!draft.picture || draft.file) return;
-  const answer = await ask<Reading>("/pictures", draft.picture);
-  draft.file = answer.file;
+  const mine = draft, { picture } = mine;
+  if (!picture || mine.file) return;
+  const answer = await ask<Reading>("/pictures", picture);
+  // Meanwhile another picture may have been chosen, or this one sent: the name belongs to this picture alone.
+  if (draft !== mine || mine.picture !== picture) return;
+  mine.file = answer.file;
   await save();
   return answer;
 }
@@ -182,16 +186,22 @@ function check(): boolean {
 }
 
 let sending = false;
+/** A weak network fails while the phone says it is connected, so its word is not waited for. */
+let retry: ReturnType<typeof setTimeout> | undefined, delay = 0;
+const resend = () => { if (info && draft.waiting && document.visibilityState !== "hidden") void send(); };
 async function send() {
   if (sending) return;
   sending = true;
   el<HTMLButtonElement>("send").disabled = el<HTMLButtonElement>("again").disabled = true;
+  clearTimeout(retry);
+  await picking;
   draft.waiting = true;
   const kept = await save();
+  let again = false;
   try {
     await enter();
     try {
-      await sendPicture();
+      while (draft.picture && !draft.file) await sendPicture(); // again if it was changed on the way
     } catch (why) {
       if (!(why instanceof Refused) || why.status !== 422) throw why;
       draft.picture = undefined; // the server cannot read this file: the rest is what matters
@@ -204,6 +214,7 @@ async function send() {
     draft = fresh();
     round++;
     await keep(`draft:${slug}`, undefined).catch(() => {});
+    delay = 0;
     show("sent");
     scrollTo(0, 0);
   } catch (why) {
@@ -214,12 +225,17 @@ async function send() {
       if (why.code === "unknown_payer") { wrong("payer_id", why.text); input("payer_id").focus(); }
       else say("problem", why.text);
     } else {
+      again = true;
       show("waiting");
-      say("waiting-text", kept ? "يُرسل وحده عند عودة الاتصال، والصفحة مفتوحة. لا رقم مرجعياً له قبل أن يصل."
+      say("waiting-text", kept ? "نعيد الإرسال وحدنا ما دامت الصفحة مفتوحة. لا رقم مرجعياً له قبل أن يصل."
         : "متصفحك لا يسمح بالحفظ. أبقِ الصفحة مفتوحة حتى يصل.");
     }
   } finally {
     sending = false;
+    if (again) {
+      delay = Math.min(60_000, delay * 2 || 5_000);
+      retry = setTimeout(resend, delay);
+    }
     el<HTMLButtonElement>("send").disabled = el<HTMLButtonElement>("again").disabled = false;
   }
 }
@@ -234,21 +250,33 @@ el<HTMLInputElement>("picture").addEventListener("change", async (e) => {
   const file = box.files?.[0];
   box.value = "";
   if (!file) return;
-  const mine = ++round;
-  draft.picture = await (await shrink(file)).arrayBuffer();
-  draft.file = "";
-  changed();
+  const mine = ++round, of = draft;
+  say("picture-status", "جارٍ تجهيز الصورة.");
+  let ready = () => {};
+  picking = new Promise((done) => { ready = done; });
+  try {
+    const picture = await (await shrink(file)).arrayBuffer();
+    if (mine !== round || of !== draft) return; // a newer one was chosen
+    draft.picture = picture;
+    draft.file = "";
+    changed();
+  } catch {
+    return say("picture-status", "تعذّر فتح الصورة. اختر صورة أخرى، أو أرسل بلا صورة.");
+  } finally {
+    ready();
+  }
   say("picture-text", "غيّر الصورة");
   say("picture-status", "الصورة محفوظة على جهازك وتُرسل مع البيانات.");
   void read(mine);
 });
 el("form").addEventListener("submit", (e) => { e.preventDefault(); if (check()) void send(); });
 el("again").addEventListener("click", () => void send());
-el("edit").addEventListener("click", () => { draft.waiting = false; void save(); fill(); show("form"); });
+el("edit").addEventListener("click", () => { clearTimeout(retry); draft.waiting = false; void save(); fill(); show("form"); });
 el("another").addEventListener("click", () => { if (info) present(info); fill(); show("form"); });
 el("reopen").addEventListener("click", () => void start());
 addEventListener("online", () => { connection(); if (!info) void start(); else if (draft.waiting) void send(); });
 addEventListener("offline", connection);
+document.addEventListener("visibilitychange", resend);
 
 async function start() {
   connection();

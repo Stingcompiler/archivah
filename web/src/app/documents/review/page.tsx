@@ -3,7 +3,7 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { CopyText } from "@/components/CopyText";
 import { DocumentViewer, type Frame } from "@/components/DocumentViewer";
@@ -13,13 +13,14 @@ import { SyncBar } from "@/components/SyncBar";
 import { Button, Checkbox, Confirm, Input, OfflineNotice, Problem, Skeleton, StatusTag, Textarea } from "@/components/ui";
 import { decides } from "@/lib/access";
 import { api, download, reasonOf } from "@/lib/api";
-import { type Batch, heldElsewhere, heldHere, localPages, nextToReview, putDoc, type Template, templatePath } from "@/lib/batches";
+import { type Batch, heldElsewhere, heldHere, keepUnsaved, localPages, nextToReview, putDoc, type Template, templatePath, type Unsaved,
+         unsavedOf } from "@/lib/batches";
 import { db, type Doc, type DocField, type SessionInfo } from "@/lib/db";
 import { flagsFor } from "@/lib/fields";
 import { useConflicts, useDocs, useLive, useOnline, useOutbox, useParam, useSession } from "@/lib/hooks";
 import { docStatus } from "@/lib/labels";
 import { useAction, useRemote } from "@/lib/remote";
-import { reviewDocument } from "@/lib/sync";
+import { reviewDocument, type Typed } from "@/lib/sync";
 
 /** The page from this device when it is here, and from the server when it is not. */
 function PagePicture({ file, local, number, frames, active }:
@@ -126,7 +127,9 @@ function Purge({ doc }: { doc: Doc }) {
   );
 }
 
-function Editor({ doc, session }: { doc: Doc; session: SessionInfo }) {
+/** What was typed is kept apart from what the server says. A newer copy changes the fields nobody touched, and
+ *  never what the person wrote. */
+function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; before: Unsaved }) {
   const router = useRouter();
   const online = useOnline();
   const docs = useDocs(doc.batch_id);
@@ -136,13 +139,34 @@ function Editor({ doc, session }: { doc: Doc; session: SessionInfo }) {
     ? templatePath(batch.template.id, doc.record.template_version) : null, true).data;
   const local = useLive(() => (doc.number ? Promise.resolve([]) : localPages(doc.id)), [doc.id, doc.number]);
   const fields = doc.record?.fields ?? [];
-  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((f) => [f.key, f.value])));
+  const [typed, setTyped] = useState<Typed>(before.typed);
   const [page, setPage] = useState(1);
   const [active, setActive] = useState<number>();
-  const [note, setNote] = useState(doc.record?.note ?? "");
+  const [note, setNote] = useState(before.note || (doc.record?.note ?? ""));
   const [rejecting, setRejecting] = useState(false);
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<string>();
+  // The next record appears under the finger that approved the last one: a second tap must not approve it unseen.
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setSeen(true), 600); return () => clearTimeout(timer); }, []);
+  const deciding = useRef(false);
+  const touched = useRef(false);
+  useEffect(() => {
+    if (touched.current && !deciding.current) void keepUnsaved({ id: doc.id, typed, note });
+  }, [doc.id, typed, note]);
+
+  const values = useMemo(() => Object.fromEntries(fields.map((f) =>
+    [f.key, doc.status === "needs_review" ? typed[f.key]?.to ?? f.value : f.value])), [fields, typed, doc.status]);
+  const type = (f: DocField, to: string) => {
+    touched.current = true;
+    setTyped((now) => {
+      const last = now[f.key];
+      // Once saved, what was typed is what stands there, and typing on starts from it.
+      return { ...now, [f.key]: { from: last && last.to !== f.value ? last.from : f.value, to } };
+    });
+    setError(undefined);
+  };
+  const waitsForRules = Boolean(doc.record?.template_version) && !rules;
 
   const broken = useMemo(() => (rules ? flagsFor(rules.fields, values) : {}), [rules, values]);
   const mine = heldHere(doc, session), others = heldElsewhere(doc, session);
@@ -156,14 +180,17 @@ function Editor({ doc, session }: { doc: Doc; session: SessionInfo }) {
   const shown = doc.pages.find((p) => p.number === page);
 
   async function decide(decision: "" | "approved" | "rejected") {
+    if (deciding.current) return;
     setError(undefined);
     if (decision === "approved" && Object.keys(broken).length && !note.trim()) {
       setTried(true);
       return setError("في السجل حقول تخالف قواعدها. صححها، أو اكتب سبب اعتمادها كما هي.");
     }
+    deciding.current = true;
     try {
-      await reviewDocument(doc, values, decision, note.trim());
+      await reviewDocument(doc, typed, decision, note.trim());
     } catch {
+      deciding.current = false;
       return setError("لم تُحفظ المراجعة على الجهاز. قد تكون المساحة ممتلئة.");
     }
     const next = decision && docs ? nextToReview(docs, session, doc.id, !online) : undefined;
@@ -202,11 +229,11 @@ function Editor({ doc, session }: { doc: Doc; session: SessionInfo }) {
               <ReviewField key={f.key} field={f} number={i + 1} rules={rules?.fields.find((t) => t.key === f.key)?.rules} disabled={!open}
                 flag={open ? flagOf(f) : f.flag} value={values[f.key] ?? ""}
                 onFocus={() => { setActive(i + 1); if (f.page) setPage(f.page); }}
-                onChange={(value) => { setValues({ ...values, [f.key]: value }); setError(undefined); }} />
+                onChange={(value) => type(f, value)} />
             ))}
           </ol>
           {open && (tried || note) && (
-            <Textarea label="سبب الاعتماد كما هي" rows={2} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />)}
+            <Textarea label="سبب الاعتماد كما هي" rows={2} maxLength={300} value={note} onChange={(e) => { touched.current = true; setNote(e.target.value); }} />)}
           {doc.record?.note && !open && <p>السبب: {doc.record.note}</p>}
           {doc.status === "approved" && doc.record && online && <AfterApproval doc={doc} convert={batch?.mode === "convert"} session={session} />}
           {session.tenant.kind === "individual" && doc.number > 0 && online && <Purge doc={doc} />}
@@ -216,8 +243,9 @@ function Editor({ doc, session }: { doc: Doc; session: SessionInfo }) {
         <footer className="safe-bottom border-t border-line bg-surface">
           <div className="flex flex-col gap-2 px-gutter py-2">
             <Problem>{error}</Problem>
+            {waitsForRules && seen && <p className="text-small text-ink-muted">قواعد القالب ليست على هذا الجهاز بعد. احفظ تصحيحك الآن، واعتمد بعد وصولها.</p>}
             <div className="flex gap-2">
-              <Button className="flex-1" onClick={() => void decide("approved")}>اعتماد</Button>
+              <Button className="flex-1" disabled={!seen || waitsForRules} onClick={() => void decide("approved")}>اعتماد</Button>
               {changed && <Button kind="secondary" onClick={() => void decide("")}>حفظ فقط</Button>}
               <Button kind="danger" onClick={() => setRejecting(true)}>رفض</Button>
             </div>
@@ -240,23 +268,25 @@ function Review() {
   const session = useSession();
   const outbox = useOutbox();
   const doc = useLive(async () => ((await db.entities.get(["document", id]))?.data as Doc | undefined) ?? null, [id]);
+  const before = useLive(() => unsavedOf(id), [id]);
   const [problem, setProblem] = useState<string>();
+  const device = session?.device_id;
   const role = session?.can_write;
   useEffect(() => {
     if (!id || role === undefined) return;
     // Holding it says who is on it; without a network the copy on the device is enough.
     const ask = () => api<{ document: Doc }>(role ? `/documents/${id}/open` : `/documents/${id}`, role ? { method: "POST" } : {})
-      .then(({ document }) => putDoc(document))
+      .then(({ document }) => putDoc(document, device))
       .catch(async (why) => {
         // Held by someone else, or not read yet: what it says now can still be seen.
         const seen = await api<{ document: Doc }>(`/documents/${id}`).catch(() => null);
-        if (seen) await putDoc(seen.document);
+        if (seen) await putDoc(seen.document, device);
         else if (!(await db.entities.get(["document", id]))) setProblem(reasonOf(why, "هذا المستند ليس على الجهاز. يُفتح عند عودة الاتصال."));
       });
     void ask();
     addEventListener("online", ask);
     return () => removeEventListener("online", ask);
-  }, [id, role]);
+  }, [id, role, device]);
   if (!session || doc === undefined || !outbox) return <main className="p-gutter"><Skeleton /></main>;
   if (!doc)
     return (
@@ -265,7 +295,8 @@ function Review() {
         {problem || !id ? <Problem>{problem ?? "الرابط ناقص."}</Problem> : <Skeleton />}
       </main>
     );
-  return <Editor key={`${doc.id}-${doc.record?.version}-${doc.status}`} doc={doc} session={session} />;
+  if (doc.id !== id || before?.id !== id) return <main className="p-gutter"><Skeleton /></main>;
+  return <Editor key={doc.id} doc={doc} session={session} before={before} />;
 }
 
 export default function Page() {

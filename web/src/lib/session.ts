@@ -1,5 +1,5 @@
 import { api } from "./api";
-import { db, getMeta, type SessionInfo, setMeta, wipe } from "./db";
+import { getMeta, type SessionInfo, setMeta, unsent, wipe } from "./db";
 import { runSync } from "./sync";
 import { uuid7 } from "./uuid7";
 
@@ -30,11 +30,11 @@ export async function signIn(login: string, password: string, tenant_id?: string
   })) as SessionInfo;
 
   const before = await getMeta<SessionInfo>("session");
-  if (before && (before.user.id !== session.user.id || before.tenant.id !== session.tenant.id)) {
-    const unsent = await db.outbox.count();
-    if (unsent && !discard) {
+  if (before?.user.id !== session.user.id || before.tenant.id !== session.tenant.id) {
+    const left = before ? await unsent() : 0;
+    if (left && !discard) {
       await api("/session", { method: "DELETE", csrf: session.csrf_token });
-      throw new OtherAccountsWork(unsent);
+      throw new OtherAccountsWork(left);
     }
     await wipe();
     await setMeta("client_id", client_id);
@@ -52,6 +52,6 @@ export async function signOut(): Promise<void> {
 
 /** Before signing out: send what can be sent, then say how much would be lost. */
 export async function unsentAfterTrying(): Promise<number> {
-  if (await db.outbox.count()) await runSync().catch(() => {});
-  return db.outbox.count();
+  if (await unsent()) await runSync().catch(() => {});
+  return unsent();
 }

@@ -3,12 +3,15 @@
 import { AppShell } from "@/components/AppShell";
 import { ConflictCard } from "@/components/ConflictCard";
 import { SyncTag } from "@/components/SyncTag";
-import { Banner, Button, EmptyState, PageTitle, Skeleton } from "@/components/ui";
+import { useState } from "react";
+import { Banner, Button, ButtonLink, EmptyState, PageTitle, Select, Skeleton } from "@/components/ui";
+import type { Batch } from "@/lib/batches";
 import { capturesOf } from "@/lib/captures";
 import { type Claim, type Conflict, db, type Doc, getMeta, type OutboxItem, setMeta } from "@/lib/db";
 import { itemsOf } from "@/lib/fields";
 import { useConflicts, useLive, useOutbox, useSyncStatus } from "@/lib/hooks";
 import { operations } from "@/lib/labels";
+import { useRemote } from "@/lib/remote";
 import { discardRejected, heldForWifi, resolveConflict, runSync, tryAgain } from "@/lib/sync";
 import { dateTime } from "@/lib/text";
 
@@ -49,6 +52,38 @@ function Uploading({ item }: { item: OutboxItem }) {
   );
 }
 
+/** The batch was completed while the pages were on their way: they go to another one. */
+function OtherBatch({ item }: { item: OutboxItem }) {
+  const { data } = useRemote<{ batches: Batch[] }>("/batches", true);
+  const [chosen, setChosen] = useState("");
+  const open = data?.batches.filter((b) => b.status === "open" && b.id !== item.payload.batch_id) ?? [];
+  if (!open.length) return null;
+  return (
+    <div className="flex flex-col gap-2 md:flex-row md:items-end">
+      <Select label="انقلها إلى دفعة أخرى" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+        <option value="">اختر الدفعة</option>
+        {open.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+      </Select>
+      <Button kind="secondary" disabled={!chosen} onClick={() => void tryAgain(item, { batch_id: chosen })}>انقل وأرسل</Button>
+    </div>
+  );
+}
+
+/** What can be done about a refused change besides sending the same again. */
+function Remedy({ item }: { item: OutboxItem }) {
+  if (item.type === "document.create") return <OtherBatch item={item} />;
+  if (item.type === "document.review")
+    return <ButtonLink kind="secondary" href={`/documents/review/?id=${item.entity_id}`}>افتح المستند وما كتبته فيه</ButtonLink>;
+  if (item.type !== "claim.create") return null;
+  return (
+    <div className="flex flex-col gap-2 md:flex-row">
+      <ButtonLink kind="secondary" href={`/claims/new/?fix=${item.entity_id}`}>صحّح البيانات</ButtonLink>
+      {Boolean(item.payload.capture_id) && (
+        <Button kind="secondary" onClick={() => void tryAgain(item, { capture_id: null })}>أرسل بلا صورة</Button>)}
+    </div>
+  );
+}
+
 function Pending() {
   const outbox = useOutbox();
   const conflicts = useConflicts();
@@ -69,7 +104,7 @@ function Pending() {
       </p>
       {held && (
         <Banner action={<Button kind="secondary" onClick={() => void setMeta("wifi_only", false).then(() => runSync())}>ارفع الآن على أي حال</Button>}>
-          الصور كثيرة، وتنتظر شبكة Wi-Fi حتى لا تستهلك باقة الهاتف.
+          صور المستندات كثيرة، وتنتظر شبكة Wi-Fi حتى لا تستهلك باقة الهاتف. ما سواها يُرسل الآن.
         </Banner>
       )}
       {conflicts.length > 0 && (
@@ -96,6 +131,7 @@ function Pending() {
                 {item.state === "rejected" && (
                   <>
                     <p className="text-danger">{item.reason}</p>
+                    <Remedy item={item} />
                     <div className="flex flex-col gap-2 md:flex-row">
                       <Button kind="secondary" onClick={() => void tryAgain(item)}>أعد الإرسال</Button>
                       <Button kind="danger" onClick={() => void discardRejected(item)}>احذف من الجهاز</Button>

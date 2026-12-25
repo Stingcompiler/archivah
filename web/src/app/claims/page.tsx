@@ -75,10 +75,12 @@ function ConfirmMatched({ claims, onDone }: { claims: Claim[]; onDone: () => voi
   const totals = new Map<string, number>();
   for (const c of claims) totals.set(c.currency, (totals.get(c.currency) ?? 0) + c.amount);
   const yes = () => run(async () => {
-    const done = await api<{ confirmed: string[]; left: { message_ar: string }[] }>("/claims/confirm", {
-      method: "POST", body: { ids: claims.map((c) => c.id) } });
+    const refused: { message_ar: string }[] = [];
+    for (let i = 0; i < claims.length; i += 200) // the server takes 200 at a time
+      refused.push(...(await api<{ left: { message_ar: string }[] }>("/claims/confirm", {
+        method: "POST", body: { ids: claims.slice(i, i + 200).map((c) => c.id) } })).left);
     setAsking(false);
-    setLeft(done.left.length ? `بقي ${done.left.length} لم يُعتمد: ${done.left[0]!.message_ar}` : undefined);
+    setLeft(refused.length ? `بقي ${refused.length} لم يُعتمد: ${refused[0]!.message_ar}` : undefined);
     onDone();
   });
   return (

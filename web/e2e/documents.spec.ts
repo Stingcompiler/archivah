@@ -273,3 +273,30 @@ test("الفرد: رصيده يُخصم، ومستنده يُحذف نهائيا
   await me.getByRole("button", { name: "إنشاء الحساب" }).click();
   await expect(me.getByText("التسجيل الذاتي غير متاح الآن.")).toBeVisible(); // closed until the owner opens it (G3)
 });
+
+test("ما كُتب في السجل يبقى، واللمسة الثانية لا تعتمد السجل التالي", async ({ browser, contextOptions }) => {
+  const [phone] = await open(browser, "khalid", { ...contextOptions, permissions: [] });
+  await newBatch(phone, "لمستان");
+  await addFiles(phone).setInputFiles([await file(browser, "أول"), await file(browser, "ثان")]);
+  await expect(docs(phone)).toHaveCount(2);
+  await expect(docs(phone).filter({ hasText: "يحتاج نظرك" })).toHaveCount(2, { timeout: 30_000 });
+  await docs(phone).first().click();
+  const box = phone.locator("[data-field] input").first();
+  await box.fill("قيمة لم تُحفظ");
+  await phone.reload();
+  await expect(box).toHaveValue("قيمة لم تُحفظ");
+  const approve = phone.getByRole("button", { name: "اعتماد", exact: true });
+  await expect(approve).toBeEnabled();
+  const before = phone.url();
+  const reason = phone.getByLabel("سبب الاعتماد كما هي");
+  await approve.dblclick();
+  if (await reason.isVisible()) { // a field that breaks its rule asks why first
+    await reason.fill("تجربة");
+    await approve.dblclick();
+  }
+  await expect(phone).not.toHaveURL(before);
+  await expect(phone).toHaveURL(/review/); // the next one waits, and nobody approved it
+  await expect(approve).toBeEnabled();
+  await phone.getByRole("link", { name: "الدفعة" }).click();
+  await expect(docs(phone).filter({ hasText: "يحتاج نظرك" })).toHaveCount(1);
+});

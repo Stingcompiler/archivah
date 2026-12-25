@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { SyncBar } from "@/components/SyncBar";
 import { Button, ButtonLink, Checkbox, EmptyState, FileButton, OfflineNotice, PageTitle, Problem, Skeleton } from "@/components/ui";
 import { type Batch, draftOf, followBatch, setDraft } from "@/lib/batches";
-import { DeviceFull, keepCapture } from "@/lib/captures";
+import { DeviceFull, keepCapture, MOST_PAGES } from "@/lib/captures";
 import { db } from "@/lib/db";
 import { useParam, useSetting } from "@/lib/hooks";
 import { useRemote } from "@/lib/remote";
@@ -48,7 +48,7 @@ function Camera({ batch }: { batch: string }) {
   const [busy, setBusy] = useState(false);
   // A document left unfinished is finished first, whatever the choice is now.
   const [alone, setAlone] = useSetting("single_page", true);
-  const single = alone && !pages.length;
+  const single = alone && !pages.length, full = pages.length >= MOST_PAGES;
 
   useEffect(() => { void draftOf(batch).then(setPages); void followBatch(batch); }, [batch]);
   useEffect(() => {
@@ -81,36 +81,46 @@ function Camera({ batch }: { batch: string }) {
     canvas.toBlob((blob) => { if (blob) setShot({ blob, url: URL.createObjectURL(blob) }); }, "image/jpeg", 0.92);
   };
   const finish = useCallback(async (captures: string[]) => {
-    await createDocument(batch, captures);
-    await setDraft(batch, []);
+    await createDocument(batch, captures, { camera: true });
     setPages([]);
     setDocuments((n) => n + 1);
   }, [batch]);
-  const accept = async (files: Blob[]) => {
+  const working = useRef(false); // a second tap comes before the button is seen to be off
+  const run = async (work: () => Promise<void>) => {
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) {
-        const id = await keepCapture(file, "document");
-        if (single) { await finish([id]); continue; }
-        const next = [...(await draftOf(batch)), id];
-        await setDraft(batch, next);
-        setPages(next);
-      }
-      setShot(undefined);
+      await work();
     } catch (why) {
-      setError(why instanceof DeviceFull ? "امتلأت مساحة التطبيق على الجهاز. ارفع المنتظر ثم أكمل." : "لم تُحفظ اللقطة على الجهاز. أعد المحاولة.");
+      setError(why instanceof DeviceFull ? "امتلأت مساحة التطبيق على الجهاز. ارفع المنتظر ثم أكمل." : "لم يُحفظ على الجهاز. أعد المحاولة.");
     } finally {
+      working.current = false;
       setBusy(false);
     }
   };
-  const undo = async () => {
+  const accept = (files: Blob[]) => run(async () => {
+    for (const file of files) {
+      const id = await keepCapture(file, "document");
+      if (single) { await finish([id]); continue; }
+      const next = [...(await draftOf(batch)), id];
+      await setDraft(batch, next);
+      setPages(next);
+      if (next.length < MOST_PAGES) continue;
+      const left = files.length - files.indexOf(file) - 1;
+      if (left) setError(`بلغ المستند ${MOST_PAGES} صفحة، ولم تُضف آخر ${left} مما اخترت.`);
+      break;
+    }
+    setShot(undefined);
+  });
+  const undo = () => run(async () => {
     const last = pages.at(-1)!;
     const next = pages.slice(0, -1);
     await setDraft(batch, next);
     await db.captures.delete(last);
     setPages(next);
-  };
+  });
   const toggleLight = async () => {
     await track.current?.applyConstraints({ advanced: [{ torch: !light } as Light] }).then(() => setLight(!light), () => {});
   };
@@ -142,14 +152,14 @@ function Camera({ batch }: { batch: string }) {
           </div>
         ) : (
           <>
-            {state === "ready" ? (
+            {full ? <p>بلغ هذا المستند {MOST_PAGES} صفحة، وهو الحد الأعلى. أنهه، ثم صوّر الباقي مستنداً آخر.</p> : state === "ready" ? (
               <button type="button" aria-label="التقط الصفحة" onClick={take}
                 className="shutter mx-auto rounded-pill border-2 border-brand bg-brand-tint p-1"><span aria-hidden className="block h-full rounded-pill bg-brand" /></button>
             ) : <FileButton kind="primary" accept="image/*" camera disabled={busy} onFiles={(f) => void accept(f)}>صوّر صفحة</FileButton>}
             {!single && pages.length > 0 && (
               <div className="grid grid-cols-2 gap-3">
-                <Button kind="secondary" onClick={() => void undo()}>احذف آخر صفحة</Button>
-                <Button onClick={() => void finish(pages)}>إنهاء المستند</Button>
+                <Button kind="secondary" disabled={busy} onClick={() => void undo()}>احذف آخر صفحة</Button>
+                <Button disabled={busy} onClick={() => void run(() => finish(pages))}>إنهاء المستند</Button>
               </div>
             )}
             <Checkbox checked={single} disabled={pages.length > 0} onChange={(e) => setAlone(e.target.checked)}>كل لقطة مستند مستقل</Checkbox>

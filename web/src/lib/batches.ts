@@ -1,8 +1,8 @@
 import { api, Unreachable } from "./api";
 import { capturesOf } from "./captures";
-import { db, type Doc, type DocField, getMeta, type SessionInfo, setMeta } from "./db";
+import { db, deviceNow, type Doc, type DocField, getMeta, keepFor, type SessionInfo, setMeta } from "./db";
 import type { TemplateField } from "./fields";
-import { followed, runSync } from "./sync";
+import { followed, runSync, type Typed } from "./sync";
 
 export interface Batch {
   id: string; name: string; mode: "extract" | "convert"; status: "open" | "completed"; created_at: string;
@@ -27,9 +27,11 @@ export async function followBatch(id: string): Promise<void> {
   if (now[0] === id) return void runSync();
   const next = [id, ...now.filter((b) => b !== id)];
   const waiting = await waitingFor();
+  const session = await getMeta<SessionInfo>("session");
   for (const old of next.slice(KEPT)) {
     const docs = (await db.entities.where("type").equals("document").toArray()).filter((r) => (r.data as Doc).batch_id === old);
-    if (docs.some((d) => waiting.has(d.id))) continue; // unsent work keeps its batch
+    // Unsent work keeps its batch, and so do records taken for reviewing without a network.
+    if (docs.some((d) => waiting.has(d.id) || (session && heldHere(d.data as Doc, session)))) continue;
     await db.transaction("rw", db.entities, db.pictures, db.meta, async () => {
       await db.entities.bulkDelete(docs.map((d) => ["document", d.id] as [("document"), string]));
       await db.pictures.where("batch_id").equals(old).delete();
@@ -42,38 +44,41 @@ export async function followBatch(id: string): Promise<void> {
 }
 
 /** A record the server just described, unless this device has a newer change of its own on the way. */
-export async function putDoc(doc: Doc): Promise<void> {
-  await db.transaction("rw", db.outbox, db.entities, async () => {
+export async function putDoc(doc: Doc, device: string | undefined): Promise<void> {
+  await keepFor(device, [db.outbox, db.entities], async () => {
     if (!(await db.outbox.where("entity_id").equals(doc.id).filter((i) => i.state !== "rejected").count()))
       await db.entities.put({ type: "document", id: doc.id, data: doc });
   });
 }
 
-async function keep(path: string): Promise<void> {
-  await db.lists.put({ path, data: await api(path), at: Date.now() });
+async function keep(path: string, device: string | undefined): Promise<void> {
+  const data = await api(path);
+  await keepFor(device, [db.lists], () => db.lists.put({ path, data, at: Date.now() }));
 }
 export const templatePath = (id: string, version: number | null) => `/templates/${id}?version=${version ?? ""}`;
 
-async function keepPicture(batch_id: string, file_id: string): Promise<void> {
+async function keepPicture(batch_id: string, file_id: string, device: string | undefined): Promise<void> {
   if (await db.pictures.get(file_id)) return;
   const { url } = await api<{ url: string }>(`/files/${file_id}/link`);
   const answer = await fetch(url).catch((cause) => { throw new Unreachable("no answer", { cause }); });
   if (!answer.ok) throw new Unreachable("no picture");
-  await db.pictures.put({ id: file_id, batch_id, data: await answer.arrayBuffer() });
+  const data = await answer.arrayBuffer();
+  await keepFor(device, [db.pictures], () => db.pictures.put({ id: file_id, batch_id, data }));
 }
 
 /** Holds records for this device and brings all that reviewing them needs: values, rules and pictures (A6). */
 export async function takeForOffline(batch: Batch, count: number, onDone: (done: number, all: number) => void): Promise<number> {
+  const device = await deviceNow();
   const { documents } = await api<{ documents: Doc[] }>(`/batches/${batch.id}/lease`, { method: "POST", body: { count } });
-  for (const doc of documents) await putDoc(doc);
-  await keep(`/batches/${batch.id}`);
+  for (const doc of documents) await putDoc(doc, device);
+  await keep(`/batches/${batch.id}`, device);
   for (const version of new Set(documents.map((d) => d.record!.template_version)))
-    if (batch.template && version) await keep(templatePath(batch.template.id, version));
+    if (batch.template && version) await keep(templatePath(batch.template.id, version), device);
   const pictures = documents.flatMap((d) => d.pages.map((p) => p.file_id)).filter((f) => f !== null);
   let done = 0;
   onDone(0, pictures.length);
   for (const file of pictures) {
-    await keepPicture(batch.id, file);
+    await keepPicture(batch.id, file, device);
     onDone(++done, pictures.length);
   }
   return documents.length;
@@ -107,6 +112,24 @@ export const setDraft = (batch: string, captures: string[]) =>
     const all = (await getMeta<Record<string, string[]>>("drafts")) ?? {};
     if (captures.length) all[batch] = captures; else delete all[batch];
     await setMeta("drafts", all);
+  });
+
+/** What was typed in a record and not saved: the last visit's, or what the server refused. */
+export interface Unsaved { id: string; typed: Typed; note: string }
+export async function unsavedOf(id: string): Promise<Unsaved> {
+  const left = (await getMeta<Record<string, Omit<Unsaved, "id">>>("typing"))?.[id];
+  if (left) return { id, ...left };
+  const refused = await db.outbox.where("entity_id").equals(id)
+    .filter((i) => i.type === "document.review" && i.state === "rejected").last();
+  const { fields_seen = {}, note = "" } = (refused?.payload ?? {}) as { fields_seen?: Typed; note?: string };
+  return { id, note, typed: Object.fromEntries(Object.entries(fields_seen).filter(([, v]) => v.from !== v.to)) };
+}
+export const keepUnsaved = ({ id, typed, note }: Unsaved) =>
+  db.transaction("rw", db.meta, async () => {
+    const all = (await getMeta<Record<string, unknown>>("typing")) ?? {};
+    delete all[id];
+    // The newest fifty. The rest were left long ago.
+    await setMeta("typing", Object.fromEntries([...Object.entries(all).slice(-49), [id, { typed, note }]]));
   });
 
 /** The pictures this device still has for a document that has not left it. */

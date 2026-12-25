@@ -26,7 +26,7 @@ function AddFiles({ batch }: { batch: Batch }) {
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) await createDocument(batch.id, [await keepCapture(file, "document")], split);
+      for (const file of files) await createDocument(batch.id, [await keepCapture(file, "document")], { split });
     } catch (why) {
       setError(why instanceof DeviceFull ? "امتلأت مساحة التطبيق على الجهاز. ارفع المنتظر أولاً." : "تعذّر حفظ الملف على الجهاز. أعد المحاولة.");
     } finally {
@@ -69,8 +69,8 @@ function Offline({ batch, docs, session }: { batch: Batch; docs: Doc[]; session:
       {!mine && <p>نزّل جزءاً من الدفعة لتراجعه بلا اتصال. يُحجز لك فلا يراجعه غيرك.</p>}
       {online && (
         <div className="flex flex-wrap items-end gap-3">
-          <Input label="عدد السجلات" type="number" inputMode="numeric" min={1} max={100} value={count}
-            onChange={(e) => setCount(Math.min(100, Math.max(1, Number(e.target.value))))} />
+          <Input label="عدد السجلات" type="number" inputMode="numeric" min={1} max={50} value={count}
+            onChange={(e) => setCount(Math.min(50, Math.max(1, Number(e.target.value))))} />
           <Button kind="secondary" busy={busy} disabled={!batch.to_review} onClick={() => void take()}>تنزيل للمراجعة</Button>
           {mine > 0 && <Button kind="text" disabled={busy} onClick={() => void run(async () => {
             await runSync(); // what was reviewed here goes first

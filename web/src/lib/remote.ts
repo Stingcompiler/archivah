@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, reasonOf, Unreachable } from "./api";
-import { db } from "./db";
+import { db, deviceNow, keepFor } from "./db";
 
 export interface Remote<T> {
   data: T | undefined;
@@ -26,9 +26,10 @@ export function useRemote<T>(path: string | null, keep = false): Remote<T> {
     if (!path) return;
     const show = (next: Omit<typeof state, "path">) => { if (wanted.current === path) setState({ path, ...next }); };
     try {
+      const device = keep ? await deviceNow() : undefined;
       const data = await api<T>(path);
       show({ data, missing: false, busy: false });
-      if (keep) await db.lists.put({ path, data, at: Date.now() });
+      if (keep) await keepFor(device, [db.lists], () => db.lists.put({ path, data, at: Date.now() })).catch(() => {});
     } catch (why) {
       const kept = keep && why instanceof Unreachable ? await db.lists.get(path) : undefined;
       if (kept) return show({ data: kept.data as T, from: kept.at, missing: false, busy: false });

@@ -4,6 +4,8 @@ import { shrink } from "./shrink";
 import { uuid7 } from "./uuid7";
 
 export const MOST_CAPTURES = 200;
+/** Pages of one photographed document. The server takes no more. */
+export const MOST_PAGES = 50;
 
 export class DeviceFull extends Error {}
 
@@ -73,5 +75,7 @@ export const uploadNow = async (file: Blob, purpose: "table" | "document", onSen
 export async function tidyCaptures(): Promise<void> {
   const needed = new Set((await db.outbox.toArray()).flatMap(capturesOf));
   for (const id of Object.values((await getMeta<Record<string, string[]>>("drafts")) ?? {}).flat()) needed.add(id);
+  const form = (await getMeta<{ capture?: string }>("claim_draft"))?.capture;
+  if (form) needed.add(form);
   await db.captures.filter((c) => !needed.has(c.id) && c.created_at < Date.now() - 3_600_000).delete();
 }

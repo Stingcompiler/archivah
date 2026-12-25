@@ -10,9 +10,10 @@ import type { Account } from "@/lib/types";
 import { MoneyValue } from "./money";
 import { Button, Facts, FileButton, Problem, Select, StatusTag } from "./ui";
 
+interface Columns { header: string[]; sample: string[][] }
 export interface Imported {
   id: string; account: Account; file_name: string; status: string; problem: string; warnings: string[];
-  columns: { header: string[]; sample: string[][] } | null; period_from: string | null; period_to: string | null;
+  columns: Columns | { dates: [string, string, string][] } | null; period_from: string | null; period_to: string | null;
   opening_balance: number | null; closing_balance: number | null; rows_total: number; rows_new: number;
   claims_matched: number; created_at: string;
 }
@@ -58,7 +59,7 @@ const COLUMNS = [["other", "لا يهم"], ["date", "التاريخ"], ["descrip
 
 /** The file has no header this app knows. The person says once what each column is; the account remembers. */
 function ChooseColumns({ row, onDone }: { row: Imported; onDone: (now: Imported) => void }) {
-  const { header, sample } = row.columns!;
+  const { header, sample } = row.columns as Columns;
   const [chosen, setChosen] = useState<string[]>(() => header.map(() => "other"));
   const { busy, error, run } = useAction();
   return (
@@ -82,6 +83,24 @@ function ChooseColumns({ row, onDone }: { row: Imported; onDone: (now: Imported)
   );
 }
 
+/** Every date in the file can be read two ways. A wrong guess would put each movement on another day, for good. */
+function ChooseDates({ row, dates, onDone }: { row: Imported; dates: [string, string, string][]; onDone: (now: Imported) => void }) {
+  const { busy, error, run } = useAction();
+  const [printed, day, month] = dates.find(([, a, b]) => a !== b) ?? dates[0]!;
+  const choose = (date_order: "day" | "month") => void run(async () =>
+    onDone(await api<Imported>(`/statements/${row.id}/columns`, { method: "POST", body: { date_order } })));
+  return (
+    <div className="flex flex-col gap-3">
+      <p>ما معنى التاريخ <bdi dir="ltr" className="font-bold">{printed}</bdi> في هذا الكشف؟ نسأل مرة واحدة ونتذكر الجواب لهذا الحساب.</p>
+      <div className="flex flex-col gap-2 md:flex-row">
+        <Button kind="secondary" disabled={busy} onClick={() => choose("day")}>{dateOnly(day)}</Button>
+        <Button kind="secondary" disabled={busy} onClick={() => choose("month")}>{dateOnly(month)}</Button>
+      </div>
+      <Problem>{error}</Problem>
+    </div>
+  );
+}
+
 /** What became of one uploaded statement. It follows the reading until it ends. */
 export function StatementResult({ first, onEnd }: { first: Imported; onEnd?: (row: Imported) => void }) {
   const [row, setRow] = useState(first);
@@ -99,7 +118,8 @@ export function StatementResult({ first, onEnd }: { first: Imported; onEnd?: (ro
         <span className="min-w-0 break-words font-medium"><bdi>{row.file_name || "كشف حساب"}</bdi></span><StatusTag tone={tone}>{text}</StatusTag>
       </span>
       {row.status === "uploaded" && <p>جارٍ قراءة الكشف والتحقق من كل رصيد فيه.</p>}
-      {row.status === "needs_columns" && row.columns && <ChooseColumns key={row.id} row={row} onDone={setRow} />}
+      {row.status === "needs_columns" && row.columns && ("dates" in row.columns
+        ? <ChooseDates row={row} dates={row.columns.dates} onDone={setRow} /> : <ChooseColumns key={row.id} row={row} onDone={setRow} />)}
       {row.status === "rejected" && (
         <>
           <p className="text-danger">{row.problem}</p>
