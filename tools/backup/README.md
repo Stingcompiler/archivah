@@ -11,6 +11,7 @@
 | الإعداد | المعنى |
 |---|---|
 | `RESTIC_REPOSITORY` | مكان النسخ، مثل `sftp:user@host:/archivah` أو `s3:https://…/archivah` |
+| `AWS_ACCESS_KEY_ID` و `AWS_SECRET_ACCESS_KEY` | مفتاح التخزين، حين يكون المكان من نوع S3. يُنشأ لهذه الحاوية وحدها، بصلاحية القراءة والكتابة والحذف |
 | `RESTIC_PASSWORD_FILE` | ملف كلمة المرور |
 | `ARCHIVAH_BACKUP_DAYS` و `ARCHIVAH_BACKUP_WEEKS` | كم يوماً وكم أسبوعاً تبقى النسخ. الافتراضي 14 يوماً ثم 4 أسابيع |
 | `ARCHIVAH_BACKUP_LOCAL=1` | لقرص خارجي موصول فقط. دونه يُرفض في الإنتاج أي مكان على الجهاز نفسه |
