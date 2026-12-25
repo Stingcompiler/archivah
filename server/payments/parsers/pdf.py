@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -57,6 +57,46 @@ def keyword_forms(text: str) -> tuple[str, str]:
     return _fold(text), _fold("\n".join(line[::-1] for line in text.split("\n")))
 
 
+_ARABIC = r"\u0621-\u064a\u0671-\u06d3"
+# Digits and Latin words read left to right inside an Arabic line. Latin words side by side stay in their order.
+_REST = rf"(?:[^\s{_ARABIC}]*[A-Za-z0-9])?"
+_LATIN = re.compile(rf"[A-Za-z0-9]{_REST}(?: +[A-Za-z]{_REST})*")
+_MIRROR = str.maketrans("()[]<>", ")(][><")
+
+
+def reading_order(text: str) -> str:
+    """Text as a person reads it. A page gives letters by position, left to right, so Arabic comes backwards."""
+
+    def turn(line: str) -> str:
+        arabic, latin = len(re.findall(f"[{_ARABIC}]", line)), len(re.findall("[A-Za-z]", line))
+        if not arabic:
+            return line
+        if latin > arabic:  # an English line with an Arabic name in it
+            return re.sub(rf"[{_ARABIC}]+(?: +[{_ARABIC}]+)*", lambda m: m[0][::-1], line)
+        kept = _LATIN.sub(lambda m: m[0][::-1], line)
+        return kept[::-1].translate(_MIRROR)
+
+    return "\n".join(turn(line) for line in text.split("\n"))
+
+
+def number_forms(text: str) -> set[str]:
+    """The text as written, and with the numbers that were cut in two made whole again: by a space, or by the end of a
+    line. In a line of Arabic the first half may stand at either end, so both ends are tried."""
+    forms = {text, text.replace("\n", ""), re.sub(r"(?<=\d)\s+(?=\d)", "", text)}
+    ends = [
+        [*re.findall(r"^\d{2,}\b", line), *re.findall(r"\b\d{2,}$", line)] for line in map(str.strip, text.split("\n"))
+    ]
+    return forms | {a + b for here, below in zip(ends, ends[1:], strict=False) for a in here for b in below}
+
+
+def _single_letters(page) -> None:
+    """One shape may stand for several letters, as in \u0644\u0627. They are put backwards too, like the rest of it."""
+    for char in page.chars:
+        text = unicodedata.normalize("NFKC", char["text"])
+        if len(text) > 1 and re.search(f"[{_ARABIC}]", text):
+            char["text"] = text[::-1]
+
+
 def _has(text: str, words: tuple[str, ...]) -> bool:
     return any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", form) for form in keyword_forms(text) for w in words)
 
@@ -77,6 +117,8 @@ OPENING = (
     "رصيد ما قبله",
     "رصيد اول المده",
 )
+# Said once, before the first movement. The others are said again on every page.
+FIRST = tuple(w for w in OPENING if "opening" in w or "افتتاحي" in w)
 CLOSING = (
     "closing balance",
     "ending balance",
@@ -85,6 +127,7 @@ CLOSING = (
     "الرصيد النهائي",
     "رصيد اخر المده",
 )
+FOOTER = ("تاريخ الطباعه", "وقت الطباعه", "طبع في", "printed on", "print date", "صفحه", "page")
 TOTAL = ("total", "totals", "الاجمالي", "اجمالي", "المجموع", "مجموع")
 
 # Order matters: the first role that matches wins.
@@ -536,6 +579,8 @@ def _build(raw: list[RawRow], month_first: bool) -> tuple[list[Row | Marker], in
                     if cells.get(key):
                         last[key] = f"{last[key]}\n{cells[key]}".strip()
             continue
+        if readable and balance is None and not moved and _has(everything, FOOTER):
+            continue  # a date at the foot of the page. A line with any amount in it is never passed over
         if not readable or day is None or balance is None:
             problems.append(f"صفحة {r.page}: صف لم يُقرأ كاملاً")
             continue
@@ -627,13 +672,13 @@ def _attempt(st: Statement, method: str, extracted, text_lines: list[str], order
         return out
 
     has_marker = any(isinstance(i, Marker) for i in items)
-    opening = None if has_marker else _labelled_balance(text_lines, OPENING)
+    opening = _labelled_balance(text_lines, FIRST if has_marker else OPENING)
     if closing is None:
         closing = _labelled_balance(text_lines, CLOSING)
 
     def run(newest_first: bool):
         seq = items[::-1] if newest_first else list(items)
-        if opening is not None:
+        if opening is not None and not isinstance(seq[0], Marker):
             seq = [Marker(1, opening), *seq]
         return *check_chain(seq), seq
 
@@ -687,6 +732,7 @@ def read_statement(path: Path, order: str = "") -> Statement:
         st.pages = len(pdf.pages)
         text_lines: list[str] = []
         for number, page in enumerate(pdf.pages, 1):
+            _single_letters(page)
             text = page.extract_text() or ""
             if len(text.strip()) < 20 and (page.images or not text.strip()):
                 st.pages_without_text.append(number)
@@ -707,6 +753,11 @@ def read_statement(path: Path, order: str = "") -> Statement:
         ]
     # The balance chain is the judge: a method that satisfies it read the file right.
     best = min(attempts, key=lambda a: (not a.ok, len(a.breaks) if a.rows else 10**9, -len(a.rows)))
+    best.headers = [reading_order(h) for h in best.headers]
+    best.rows = [
+        replace(r, **{k: reading_order(getattr(r, k)) for k in ("reference", "description", "other")})
+        for r in best.rows
+    ]
     return best
 
 

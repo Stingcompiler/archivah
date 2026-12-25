@@ -8,6 +8,7 @@
 | `match_receipts.py` | T0.3 مطابقة الإشعارات بالكشوف |
 | `read_receipts.py` | T0.4 قراءة صور الإشعارات ومقارنتها بـ `truth.csv` |
 | `make_synthetic.py` | كشوف وإشعارات مصطنعة في `samples/synthetic/` |
+| `make_random.py` | كشف عشوائي وإشعاراته في `samples/random/`. ومع `--check 300` يقرأ 300 شكل ويعدّ ما قُرئ وما رُفض |
 | `sample_public.py` | T0.5 تنزيل العيّنة العامة ببذرة ثابتة |
 | `run_ocr.py` | T0.6 قراءة العيّنة بمحرك واحد. الأوامر في أول الملف |
 | `score_ocr.py` | T0.6 حساب الدقة والزمن والذاكرة |
