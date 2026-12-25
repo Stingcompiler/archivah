@@ -21,7 +21,7 @@ function deviceName(): string {
   return `${system} · ${browser}`;
 }
 
-export async function signIn(login: string, password: string, tenant_id?: string, discard = false): Promise<void> {
+export async function signIn(login: string, password: string, tenant_id?: string, discard = false): Promise<SessionInfo> {
   const { csrf_token } = await api<Answer>("/session");
   let client_id = await getMeta<string>("client_id");
   if (!client_id) await setMeta("client_id", (client_id = uuid7()));
@@ -43,6 +43,7 @@ export async function signIn(login: string, password: string, tenant_id?: string
   await setMeta("session", session);
   // Without this the browser may clear the data of a site it thinks is unused.
   void navigator.storage?.persist?.().catch(() => false);
+  return session;
 }
 
 export async function signOut(): Promise<void> {

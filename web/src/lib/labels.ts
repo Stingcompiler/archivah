@@ -60,6 +60,10 @@ export const flags: Record<DocField["flag"], [Tone, string]> = {
   sum: ["warn", "لا يساوي مجموع الأصناف"],
 };
 
+/** What to say of a value with nothing against it. Where nothing was read, a person typed it or left it empty. */
+export const settled = (value: string, read: string): [Tone, string] =>
+  read ? flags[""] : value ? ["ok", "أُدخل يدوياً"] : ["neutral", "فارغ"];
+
 export const fieldTypes: Record<DocField["type"], string> = {
   text: "نص", number: "رقم", date: "تاريخ", choice: "اختيار من قائمة", items: "أصناف فاتورة",
 };

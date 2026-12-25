@@ -1,0 +1,48 @@
+/* The public page. Every colour and size comes from design/tokens.css. Its two headings are larger than any on the
+   app's screens, so they are multiples of the display size (docs/QUESTIONS.md, س22). */
+.landing { --bright: var(--color-surface); }
+:root[data-theme="dark"] .landing { --bright: var(--color-on-nav); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .landing { --bright: var(--color-on-nav); } }
+
+:root[data-entering] .landing { display: none; }
+.landing-wait { display: none; }
+:root[data-entering] .landing-wait { display: block; }
+
+.landing-wrap { width: 100%; max-width: calc(var(--content-max) + 2 * var(--gutter)); margin-inline: auto; padding-inline: var(--gutter); }
+.landing-part { padding-block: clamp(calc(var(--space-12) * 1.2), 7vw, calc(var(--space-12) * 2)); }
+.landing h1 { max-width: 21em; font-weight: var(--weight-bold); line-height: 1.5; text-wrap: balance; color: var(--bright);
+              font-size: clamp(calc(var(--text-display) * 1.2), 3.9vw, calc(var(--text-display) * 1.8)); }
+.landing-title { font-weight: var(--weight-bold); line-height: 1.5; text-wrap: balance;
+                 font-size: clamp(var(--text-display), 2.7vw, calc(var(--text-display) * 1.2)); }
+.landing-text { font-size: var(--text-heading); line-height: calc(var(--leading-body) * 1.1); text-wrap: pretty; }
+.landing-even { text-wrap: balance; }
+/* The file has clear space of its own around the drawing. */
+.landing-logo { height: calc(var(--space-12) + var(--space-2)); width: auto; margin-inline-start: calc(-1 * var(--space-2)); }
+.landing-bright { color: var(--bright); }
+.landing-solid { background: var(--bright); color: var(--color-nav); }
+.landing-solid:hover { background: var(--color-on-nav); }
+.landing-link { text-decoration: underline; text-underline-offset: var(--space-2); }
+
+/* Side by side only when each side has room. */
+.landing-pair { display: grid; gap: var(--space-10) var(--space-12); align-items: center; }
+.landing-three { display: grid; gap: var(--space-8); }
+@media (min-width: 48rem) { .landing-three { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 64rem) {
+  .landing-pair { grid-template-columns: repeat(2, 1fr); }
+  .landing-pair.shows-screen { grid-template-columns: 2fr 3fr; }
+}
+
+.landing-ledger { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip;
+                  border-radius: var(--radius-lg); background: var(--color-surface); color: var(--color-ink); text-align: start;
+                  font-variant-numeric: tabular-nums; }
+.landing-ledger th { padding: var(--space-3) var(--space-2); background: var(--color-surface-subtle); color: var(--color-ink-muted);
+                     font-size: var(--text-small); font-weight: var(--weight-medium); text-align: start; }
+.landing-ledger td { padding: var(--space-3) var(--space-2); border-top: var(--border-1) solid var(--color-line-soft); vertical-align: middle; }
+/* A narrow phone gives each column what its text needs. With room, the two ledgers keep the same columns. */
+@media (min-width: 64rem) {
+  .landing-ledger { table-layout: fixed; }
+  .landing-ledger th, .landing-ledger td { padding-inline: var(--space-4); }
+}
+.landing-shot { width: 100%; height: auto; border: var(--border-1) solid var(--color-line); border-radius: var(--radius-lg); }
+.landing-step { border-top: var(--border-2) solid var(--color-brand); }
+.landing-phone { max-width: calc(var(--nav-w) * 1.45); margin-inline: auto; }

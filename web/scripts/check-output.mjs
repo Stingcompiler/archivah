@@ -16,6 +16,6 @@ if (sizes[0][0] > LIMIT_KB) throw new Error("JavaScript budget exceeded");
 
 for (const file of readdirSync("out", { recursive: true })) {
   if (!/\.(html|css)$/.test(file)) continue;
-  const outside = readFileSync(`out/${file}`, "utf8").match(/(?:src|href)="https?:\/\/[^"]+|url\(["']?https?:[^)]+/g);
+  const outside = readFileSync(`out/${file}`, "utf8").replace(/<a [^>]*>/g, "").match(/(?:src|href)="https?:\/\/[^"]+|url\(["']?https?:[^)]+/g);
   if (outside) throw new Error(`${file} loads from another host: ${outside[0]}`);
 }

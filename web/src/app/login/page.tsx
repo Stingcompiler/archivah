@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Entrance } from "@/components/Entrance";
 import { Button, Input } from "@/components/ui";
+import { homeOf } from "@/lib/access";
 import { ApiError, Unreachable } from "@/lib/api";
 import { OtherAccountsWork, signIn } from "@/lib/session";
 import { countItems } from "@/lib/text";
@@ -24,8 +25,7 @@ export default function Login() {
     setError(undefined);
     setTenant(tenantId);
     try {
-      await signIn(login, password, tenantId, discard);
-      router.replace("/");
+      router.replace(homeOf(await signIn(login, password, tenantId, discard)));
     } catch (why) {
       setBusy(false);
       if (why instanceof OtherAccountsWork) setUnsent(why.count);

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Entrance } from "@/components/Entrance";
 import { Button, Input, Problem } from "@/components/ui";
+import { homeOf } from "@/lib/access";
 import { api } from "@/lib/api";
 import { signIn } from "@/lib/session";
 import { useAction } from "@/lib/remote";
@@ -22,8 +23,7 @@ export default function SignUp() {
         e.preventDefault();
         void run(async () => {
           const { login } = await api<{ login: string }>("/public/signup", { method: "POST", body: form });
-          await signIn(login, form.password);
-          router.replace("/");
+          router.replace(homeOf(await signIn(login, form.password)));
         });
       }}>
         <h2 className="text-title font-bold">حساب جديد للأفراد</h2>

@@ -1,15 +1,24 @@
-"use client";
-
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import type { Metadata } from "next";
 import { Skeleton } from "@/components/ui";
-import { homeOf } from "@/lib/access";
-import { useSession } from "@/lib/hooks";
+import { contact } from "@/landing/contact";
+import { beforePaint } from "@/landing/before-paint";
+import { Enter } from "@/landing/Enter";
+import { Landing } from "@/landing/Landing";
+import "@/landing/landing.css";
 
-/** Opens the first thing this person works on. */
+export const metadata: Metadata = {
+  title: "أرشيفه: مطابقة المدفوعات وأرشفة المستندات",
+  description: "يقارن إشعارات التحويل بكشف الحساب حركةً بحركة، ويحوّل الاستمارات والشهادات والفواتير إلى سجلات تبحث فيها.",
+};
+
+/** The public page. Whoever is signed in, or opens the installed app, passes straight to their work. */
 export default function Home() {
-  const session = useSession();
-  const router = useRouter();
-  useEffect(() => { if (session !== undefined) router.replace(session ? homeOf(session) : "/login/"); }, [session, router]);
-  return <main className="p-gutter"><Skeleton /></main>;
+  return (
+    <>
+      <script dangerouslySetInnerHTML={{ __html: beforePaint }} />
+      <Enter />
+      <div className="landing-wait p-gutter"><Skeleton /></div>
+      <Landing contact={contact} />
+    </>
+  );
 }
