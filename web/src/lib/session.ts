@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { getMeta, type SessionInfo, setMeta, unsent, wipe } from "./db";
+import { passwordGiven } from "./lock";
 import { runSync } from "./sync";
 import { uuid7 } from "./uuid7";
 
@@ -38,7 +39,7 @@ export async function signIn(login: string, password: string, tenant_id?: string
     }
     await wipe();
     await setMeta("client_id", client_id);
-  }
+  } else await passwordGiven();
   await setMeta("session", session);
   // Without this the browser may clear the data of a site it thinks is unused.
   void navigator.storage?.persist?.().catch(() => false);

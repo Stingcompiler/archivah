@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { type Browser, type BrowserContext, expect, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 
 export const desktop = { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false };
 export const bar = (page: Page) => page.getByTestId("sync-bar");
@@ -9,8 +9,18 @@ export async function signIn(page: Page, name: string, tenant?: string) {
   await page.goto("/login/");
   await page.getByLabel("البريد الإلكتروني أو رقم الهاتف").fill(`${name}@example.test`);
   await page.getByLabel("كلمة المرور").fill("browser tests only");
-  await page.getByRole("button", { name: "تسجيل الدخول" }).click();
-  if (tenant) await page.getByRole("button", { name: tenant }).click();
+  // Every test signs in from one address, and the server hears only so many in a minute. It says how long to wait.
+  for (;;) {
+    const asked = page.waitForResponse((r) => r.url().endsWith("/api/v1/session") && r.request().method() === "POST");
+    await page.getByRole("button", { name: tenant && await page.getByText("اختر المؤسسة").isVisible() ? tenant : "تسجيل الدخول" }).click();
+    const answer = await asked;
+    if (answer.ok()) break;
+    if (tenant && answer.status() !== 429) { await expect(page.getByText("اختر المؤسسة")).toBeVisible(); continue; }
+    expect(answer.status()).toBe(429);
+    const seconds = Number(answer.headers()["retry-after"] ?? 60) + 1;
+    test.setTimeout(test.info().timeout + seconds * 1000);
+    await page.waitForTimeout(seconds * 1000);
+  }
   await expect(bar(page)).toHaveText("متصل");
 }
 

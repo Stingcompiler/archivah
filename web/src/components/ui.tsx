@@ -4,6 +4,7 @@ import { ArrowRight, Camera, LoaderCircle, Paperclip } from "lucide-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes,
          type TextareaHTMLAttributes, useEffect, useId, useRef } from "react";
+import { DIALOG_SHOWN, getLock } from "@/lib/lock";
 
 const kinds = {
   primary: "bg-brand text-on-brand hover:bg-brand-strong",
@@ -158,13 +159,20 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  // Also when the browser closes it by itself: Chrome does on a second Escape or Back, whatever onCancel answers.
+  const show = () => {
+    if (!ref.current || ref.current.open) return;
+    ref.current.showModal();
+    dispatchEvent(new Event(DIALOG_SHOWN));
+  };
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    show();
     return () => dialog?.close();
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} onCancel={(e) => { e.preventDefault(); onClose(); }}
+    <dialog ref={ref} aria-labelledby={id} onClose={show}
+      onCancel={(e) => { e.preventDefault(); if (!getLock().locked) onClose(); }}
       className="mx-auto mb-0 mt-auto w-full max-w-full rounded-t-lg bg-surface text-ink lg:m-auto lg:w-1/2 lg:max-w-content
         lg:rounded-lg">
       <div className="safe-bottom">

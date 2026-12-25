@@ -128,6 +128,8 @@
   .frame-warn { stroke: var(--color-warn-border); }
   .frame-neutral { stroke: var(--color-neutral-border); stroke-dasharray: 6 4; }
   .frame-active { fill: var(--color-warn-border); fill-opacity: 0.15; stroke-width: 4; }
+  /* Behind the lock. An open dialog is visible by the browser's own rule, whatever is around it. */
+  .veiled, .veiled dialog, .veiled dialog::backdrop { visibility: hidden; }
   .layer-nav { z-index: var(--z-nav); }
   .layer-sync { z-index: var(--z-syncbar); }
   @media (min-width: 64rem) {
