@@ -14,7 +14,8 @@ export default defineConfig({
   reporter: "list",
   use: { baseURL: address, locale: "ar", trace: "retain-on-failure" },
   projects: [
-    { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 }, channel: "chrome" } },
+    { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 360, height: 740 }, channel: "chrome",
+                               launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } } },
     // Safari's engine at iPhone size. It is not an iPhone: storage limits and installing still need a real one.
     { name: "iphone", use: { ...devices["iPhone 15"] } },
   ],
