@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import html
 import io
 import json
 import math
@@ -18,10 +19,8 @@ MAX_TOKENS = 4096
 WAIT = 600  # seconds. A full page on a server without a graphics card takes minutes
 CARD = 2_400_000  # the model card's size for a whole page
 NARROW = 640  # a long screenshot made narrower than this loses its small letters
-PROMPT = (
-    "Transcribe the Arabic text in this image exactly as written. "
-    "Include only the diacritics (tashkeel) that are visible in the image."
-)
+# Asked only to transcribe, the engine writes a page as one line, and nothing tells where a value ends.
+PROMPT = "Convert this page to markdown. Transcribe the Arabic text exactly as written and keep tables and line breaks."
 
 
 class Unreadable(Exception):
@@ -39,6 +38,27 @@ class OcrEngine(Protocol):
     external: bool  # the page leaves this server (R6)
 
     def read(self, image: bytes) -> PageText: ...
+
+
+def tidy(text: str) -> str:
+    """The engine's markdown as people write: its lines, and each row of a table as "cell | cell"."""
+    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)  # where it saw a picture
+
+    def cells(row: re.Match) -> str:
+        found = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", row[1], re.S | re.I)
+        return "\n" + " | ".join(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip() for c in found) + "\n"
+
+    text = re.sub(r"<tr[^>]*>(.*?)</tr>", cells, text, flags=re.S | re.I)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    text = html.unescape(re.sub(r"</?[a-z][^<>]*>", "", text, flags=re.I))
+    lines = []
+    for line in text.split("\n"):
+        line = re.sub(r"^\s*#{1,6}\s+", "", line).replace("**", "").strip()
+        if re.fullmatch(r"\|.*\|", line):
+            line = line.strip("| ") if set(line) - set("|-: ") else ""
+        if line and line.lower() != "image here":  # its words for a stamp or a logo
+            lines.append(line)
+    return "\n".join(lines)
 
 
 def stuck(text: str) -> bool:
@@ -88,7 +108,7 @@ class LlamaServerEngine:
         )
         with urllib.request.urlopen(request, timeout=WAIT) as response:  # noqa: S310
             answer = json.load(response)["choices"][0]
-        text = re.sub(r"<think>.*?</think>", "", answer["message"]["content"], flags=re.S).strip()
+        text = tidy(re.sub(r"<think>.*?</think>", "", answer["message"]["content"], flags=re.S))
         if answer["finish_reason"] == "length" or stuck(text):
             raise Unreadable
         return PageText(text)

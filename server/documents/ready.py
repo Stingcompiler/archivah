@@ -20,9 +20,10 @@ READY = {
     },
     "grades": {
         "name": "كشف درجات",
+        "titles": ["كشف الدرجات", "السجل الأكاديمي"],
         "fields": [
             _f("name", "اسم الطالب", words=["الاسم"], required=True),
-            _f("student_id", "الرقم الجامعي", "number", ["رقم الطالب", "رقم القيد"], required=True),
+            _f("student_id", "الرقم الجامعي", words=["رقم الطالب", "رقم القيد"], required=True),
             _f("program", "البرنامج", words=["التخصص", "الكلية", "القسم"]),
             _f("year", "العام الدراسي", words=["السنة الدراسية"]),
             _f("average", "المعدل", "number", ["المعدل التراكمي", "النسبة"], min="0", max="100"),
@@ -32,18 +33,22 @@ READY = {
     "certificate": {
         "name": "شهادة",
         "fields": [
-            _f("name", "اسم صاحب الشهادة", words=["الاسم", "اسم الطالب"], required=True),
-            _f("program", "البرنامج", words=["التخصص", "الدرجة العلمية", "الكلية"], required=True),
+            # Many are a sentence: "... that the student X has completed the programme Y with grade Z".
+            _f("name", "اسم صاحب الشهادة", words=["الاسم", "اسم الطالب", "بأن الطالب", "بأن الطالبة", "بأن المتدرب",
+                                                  "بأن المتدربة", "بأن السيد", "بأن السيدة"], required=True),
+            _f("program", "البرنامج", words=["التخصص", "الدرجة العلمية", "الكلية", "بنجاح برنامج", "بنجاح دورة"],
+               required=True),
             _f("year", "سنة التخرج", "number", ["عام التخرج", "سنة المنح"], required=True, min="1950", max="2100"),
-            _f("grade", "التقدير", words=["التقدير العام"]),
+            _f("grade", "التقدير", words=["التقدير العام", "بتقدير"]),
             _f("serial", "رقم الشهادة", words=["الرقم المتسلسل"]),
         ],
     },
     "employee": {
         "name": "ملف موظف",
+        "titles": ["بيانات موظف", "بيانات الموظف", "استمارة موظف"],
         "fields": [
             _f("name", "اسم الموظف", words=["الاسم"], required=True),
-            _f("employee_id", "الرقم الوظيفي", "number", ["رقم الموظف"]),
+            _f("employee_id", "الرقم الوظيفي", words=["رقم الموظف"]),
             _f("job", "الوظيفة", words=["المسمى الوظيفي"]),
             _f("department", "القسم", words=["الإدارة"]),
             _f("start_date", "تاريخ التعيين", "date", ["تاريخ المباشرة"]),
@@ -52,7 +57,7 @@ READY = {
     },
     "receipt": {
         "name": "إشعار تحويل",
-        "titles": ["transfer receipt", "transaction receipt", "إشعار عملية"],  # bank apps write these too
+        "titles": ["إشعار عملية", "تمت العملية بنجاح", "تم التحويل بنجاح", "transfer receipt", "transaction receipt"],
         "feature": "payments",
         "fields": [
             _f("reference", "رقم العملية", words=["رقم المعاملة", "الرقم المرجعي", "رقم المرجع",
@@ -85,4 +90,20 @@ OTHER_LABELS = [
     "ولي الأمر", "اسم ولي الأمر", "المستوى", "الفصل الدراسي", "الدفعة", "رقم الاستمارة", "رقم الملف", "المرفقات",
     "ملاحظات", "الملاحظات", "التوقيع", "الختم", "status", "notes", "signature",
 ]  # fmt: skip
+# These end the value before them with no colon: more than one word, or a word that is hardly ever inside a value.
+ENDS = [
+    *("إلى حساب", "رقم الحساب", "الراتب الأساسي", "قد أكمل", "قد أكملت", "قد أتم", "قد أتمت", "قد اجتاز", "قد اجتازت"),
+    *("المقرر", "المؤهل", "التعليق", "التوقيع", "الختم"),
+]
+SENTENCE = ("بأن ", "بنجاح ")  # labels that are part of a sentence: what they name always comes after them
 KNOWN_LABELS = sorted({w for t in READY.values() for f in t["fields"] for w in f["words"]} | set(OTHER_LABELS))
+ENDS += [w for w in KNOWN_LABELS if " " in w and not w.startswith(SENTENCE)]
+
+
+def with_new_words(template, fields: list) -> list:
+    """An organisation's copy that nobody has edited also knows the words added here since. In memory only."""
+    if template.ready in READY and template.version == 1:
+        words = {f["key"]: f["words"] for f in READY[template.ready]["fields"]}
+        for f in fields:
+            f.words = [*f.words, *(w for w in words.get(f.key, []) if w not in f.words)]
+    return fields

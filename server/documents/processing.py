@@ -21,12 +21,13 @@ from reading.images import prepare
 
 from . import fields as rules
 from .models import Batch, Document, ExtractionRecord, FieldValue, Page, TemplateField
-from .ready import KNOWN_LABELS
+from .ready import ENDS, KNOWN_LABELS, SENTENCE, with_new_words
 
 MAX_PAGES = 200
 TURN = 20  # seconds of reading before the others in the queue get theirs
 T = TemplateField.Type
-STOP = rf"(?<!\w)(?:{labels.pattern(KNOWN_LABELS)})(?=\s*[:：])"  # another label: the value before it ends
+# Another label: the value before it ends. A label of one common word needs its colon to be taken for one.
+STOP = rf"(?<!\w)(?:(?:{labels.pattern(KNOWN_LABELS)})(?=\s*[:：])|(?:{labels.pattern(ENDS)})(?!\w))"
 
 
 def pdf_pages(content: bytes) -> int:
@@ -125,8 +126,27 @@ def table_items(text: str) -> str:
     return rules.normal(T.ITEMS, json.dumps(found, ensure_ascii=False))
 
 
+# Only when a word comes next: "119-004" or "20 9,500" is not one number, and part of it would be a wrong one.
+_THEN_A_WORD = r"(?=\s+[^\s\d٠-٩])"
+CONTINUES = re.compile(rf"(?<!\w)({labels.pattern([w for w in KNOWN_LABELS if w.startswith(SENTENCE)])})\s*\n\s*")
+LEADING = {
+    T.NUMBER: re.compile(rf"(?:0\d*(?: \d+)+|\d{{1,3}}(?: \d{{3}})+|{_NUMBER}){_THEN_A_WORD}"),
+    T.DATE: re.compile(rf"[\d٠-٩][\d٠-٩/.\-]*{_THEN_A_WORD}"),
+}
+
+
+def leading(f: TemplateField, value: str) -> str:
+    """The number or date a value begins with, when words follow it on the line and only then does it fit."""
+    if f.type not in LEADING or not rules.broken(f.type, f.rules, rules.normal(f.type, value)):
+        return value
+    head = LEADING[f.type].match(value)
+    short = head[0].strip(" .,/-") if head else ""
+    return short if short and not rules.broken(f.type, f.rules, rules.normal(f.type, short)) else value
+
+
 def extract(text: str, wanted: list[TemplateField]) -> dict[str, tuple[str, bool]]:
     """Each field's value as the engine wrote it, and whether it fits its type."""
+    text = CONTINUES.sub(r"\1 ", text)  # the name is often alone on the next line
     plain = [f for f in wanted if f.type != T.ITEMS]
     out = {f.key: ("", False) for f in wanted}
     if plain:
@@ -135,11 +155,15 @@ def extract(text: str, wanted: list[TemplateField]) -> dict[str, tuple[str, bool
 
         def fits(key: str, value: str) -> bool:
             f = by_key.get(key)
-            return f is not None and bool(value) and not rules.broken(f.type, f.rules, rules.normal(f.type, value))
+            return (
+                f is not None
+                and bool(value)
+                and not rules.broken(f.type, f.rules, rules.normal(f.type, leading(f, value)))
+            )
 
         for key, found in labels.read(text, marks | {"another label": STOP}, fits).items():
             if found and key in by_key:
-                out[key] = (found.raw[: rules.MAX_VALUE], found.fits)
+                out[key] = (leading(by_key[key], found.raw)[: rules.MAX_VALUE], found.fits)
     for f in wanted:
         if f.type == T.ITEMS and (lines := table_items(text)):
             out[f.key] = (lines, True)
@@ -208,7 +232,9 @@ def values_of(template, texts: list[tuple[str, str]]) -> tuple[int | None, list[
         ]  # fmt: skip
     else:
         version = template.version
-        wanted = list(TemplateField.objects.filter(template=template, template_version=version))
+        wanted = with_new_words(
+            template, list(TemplateField.objects.filter(template=template, template_version=version))
+        )
         first: dict[str, tuple[str, bool, int | None]] = {f.key: ("", False, None) for f in wanted}
         other = {f.key: "" for f in wanted}
         for number, (text, second) in enumerate(texts, 1):  # the first page that has a fitting value gives it
