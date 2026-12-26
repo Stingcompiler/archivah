@@ -11,7 +11,7 @@ from django.urls import get_resolver
 
 from core.models import Role
 from core.tenant_view import TenantView
-from documents.models import Document, FieldValue
+from documents.models import Document, FieldValue, Subject
 from documents.ready import READY
 from payments.models import BankTransaction, ClaimReading, Payer, PaymentClaim, StatementImport
 
@@ -69,6 +69,7 @@ def world(sign_in, work):
         "document_id": document,
         "record_id": record,
         "token_id": token,
+        "subject_id": Subject.unscoped.get().id,
         "account_id": account,
         "import_id": StatementImport.unscoped.get().id,
         "claim_id": PaymentClaim.unscoped.get().id,
@@ -92,6 +93,9 @@ BODIES = {
     "templates/<uuid:template_id>": {"name": "x", "fields": READY["certificate"]["fields"]},
     "batches/<uuid:batch_id>/lease": {"count": 1},
     "records/<uuid:record_id>/tokens": {"shown": ["name"]},
+    "documents/<uuid:document_id>/type": {"type": "text"},
+    "documents/<uuid:document_id>/file": {"none": True},
+    "subjects/<uuid:subject_id>": {"name": "x"},
     "members/<uuid:member_id>": {"role": Role.ADMIN, "active": False},
 }
 # Creates and searches: what b sends, with a's ids in it, and the answer b must get.
@@ -114,13 +118,14 @@ OWN = {
     "settings",
     "claims",
     "templates",
+    "inbox",
 }  # these name no other row
 
 
 def test_no_endpoint_shows_or_changes_another_organisation(world):
     a, b, ids = world
-    before = {m: list(m.unscoped.filter(tenant=a.tenant).order_by("id").values())
-              for m in (BankTransaction, Document, FieldValue, Payer, PaymentClaim, StatementImport)}  # fmt: skip
+    kinds = (BankTransaction, Document, FieldValue, Payer, PaymentClaim, StatementImport, Subject)
+    before = {m: list(m.unscoped.filter(tenant=a.tenant).order_by("id").values()) for m in kinds}
     secret = {str(i) for i in ids.values()} | {"سر المؤسسة الأولى", "777001"}
     for pattern, view in tenant_endpoints().items():
         if pattern in CORE:

@@ -2,27 +2,32 @@
 
 import { X, Zap, ZapOff } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SyncBar } from "@/components/SyncBar";
 import { Button, ButtonLink, Checkbox, EmptyState, FileButton, OfflineNotice, PageTitle, Problem, Skeleton } from "@/components/ui";
-import { type Batch, draftOf, followBatch, setDraft } from "@/lib/batches";
+import { type Batch, draftOf, followBatch, inbox, setDraft } from "@/lib/batches";
 import { DeviceFull, keepCapture, MOST_PAGES } from "@/lib/captures";
 import { db } from "@/lib/db";
 import { useParam, useSetting } from "@/lib/hooks";
-import { useRemote } from "@/lib/remote";
+import { useAction, useRemote } from "@/lib/remote";
 import { createDocument } from "@/lib/sync";
 
 function ChooseBatch() {
   const { data, from, error, busy } = useRemote<{ batches: Batch[] }>("/batches", true);
   const open = data?.batches.filter((b) => b.status === "open");
+  const router = useRouter();
+  const act = useAction();
   return (
     <AppShell>
       <PageTitle back="/documents/">في أي دفعة تصوّر؟</PageTitle>
+      <Button busy={act.busy} onClick={() => void act.run(async () => router.push(`/capture/?batch=${await inbox()}`))}>مستندات من أي نوع</Button>
+      <Problem>{act.error}</Problem>
       {from && <OfflineNotice>بلا اتصال. يمكنك التصوير الآن في دفعة أُنشئت من قبل.</OfflineNotice>}
       <Problem>{error}</Problem>
       {!open ? busy && <Skeleton /> : !open.length ? (
-        <EmptyState action={<ButtonLink href="/documents/">المستندات</ButtonLink>}>لا دفعة مفتوحة. أنشئ دفعة أولاً.</EmptyState>
+        <EmptyState>لا دفعة أخرى مفتوحة.</EmptyState>
       ) : (
         <ul className="flex flex-col gap-3">
           {open.map((b) => (

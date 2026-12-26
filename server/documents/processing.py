@@ -186,17 +186,25 @@ def read_page(page: Page, allowed: list) -> None:
 
 
 def _build(document: Document, texts: list[tuple[str, str]]) -> None:
-    batch = document.batch
-    if batch.mode == Batch.Mode.CONVERT:
-        record = ExtractionRecord(document=document)
-        values = [
+    version, values = values_of(document.template, texts)
+    record = ExtractionRecord(document=document, template_version=version)
+    record.save()
+    for value in values:
+        value.record = record
+        value.save()
+
+
+def values_of(template, texts: list[tuple[str, str]]) -> tuple[int | None, list[FieldValue]]:
+    """What the pages say: the fields of the type, or the text of each page when there is none."""
+    if template is None:
+        version, values = None, [
             FieldValue(position=i, key=f"page-{i}", label=f"صفحة {i}", type=T.TEXT, page=i, read_value=text,
                        second_value=second if second != text else "", value=text, flag="" if text else "not_read")
             for i, (text, second) in enumerate(texts, 1)
         ]  # fmt: skip
     else:
-        version = batch.template.version
-        wanted = list(TemplateField.objects.filter(template=batch.template, template_version=version))
+        version = template.version
+        wanted = list(TemplateField.objects.filter(template=template, template_version=version))
         first: dict[str, tuple[str, bool, int | None]] = {f.key: ("", False, None) for f in wanted}
         other = {f.key: "" for f in wanted}
         for number, (text, second) in enumerate(texts, 1):  # the first page that has a fitting value gives it
@@ -206,7 +214,6 @@ def _build(document: Document, texts: list[tuple[str, str]]) -> None:
             for key, (raw, fit) in extract(second, wanted).items() if second else ():
                 if fit and not other[key]:
                     other[key] = raw
-        record = ExtractionRecord(document=document, template_version=version)
         now = {f.key: rules.normal(f.type, first[f.key][0]) for f in wanted}
         broken = rules.flags(wanted, now)
         values = []
@@ -218,14 +225,11 @@ def _build(document: Document, texts: list[tuple[str, str]]) -> None:
                 FieldValue(position=f.position, key=f.key, label=f.label, type=f.type, page=number, read_value=raw,
                            second_value=other[f.key] if differs else "", value=now[f.key], flag=flag)
             )  # fmt: skip
-    record.save()
-    for value in values:
-        value.record = record
-        value.save()
+    return version, values
 
 
 def _locked(document_id) -> Document:
-    return Document.objects.select_for_update(of=("self",)).select_related("batch__template").get(id=document_id)
+    return Document.objects.select_for_update(of=("self",)).select_related("batch", "template").get(id=document_id)
 
 
 def _failed(document_id, code: str) -> None:
@@ -238,11 +242,14 @@ def _failed(document_id, code: str) -> None:
 
 
 def _finish(document: Document) -> None:
-    from . import work
+    from . import types, work
 
-    _build(document, [(p.text, p.second_text) for p in document.pages.all()])
+    texts = [(p.text, p.second_text) for p in document.pages.all()]
+    if document.batch.mode == Batch.Mode.MIXED:
+        document.template = types.suggest([first for first, _ in texts])
+    _build(document, texts)
     document.status = Document.Status.READ
-    document.save(update_fields=["status"])
+    document.save(update_fields=["status", "template"])
     work.log(document, "document.read")
     work.log(document.record, "record.opened")
     unread = document.pages.exclude(problem="").count()
@@ -252,7 +259,7 @@ def _finish(document: Document) -> None:
 
 @jobs.job("document.read", queue="reading", delays=(10, 60, 600), failed=_failed)
 def read(document_id) -> None:
-    document = Document.objects.select_related("batch__template").get(id=document_id)
+    document = Document.objects.select_related("batch").get(id=document_id)
     if document.status != Document.Status.UPLOADED:
         return
     allowed = engines(tenant_settings().external_processing)  # asked now: the setting may have changed (R6)

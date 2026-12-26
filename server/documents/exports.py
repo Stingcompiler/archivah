@@ -19,7 +19,7 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 def approved(**where):
     rows = ExtractionRecord.objects.filter(status=ExtractionRecord.Status.APPROVED, **where)
-    return rows.select_related("document").prefetch_related("fields").order_by("document__number")
+    return rows.select_related("document__template").prefetch_related("fields").order_by("document__number")
 
 
 def batch_json(batch: Batch) -> bytes:
@@ -40,10 +40,11 @@ def batch_xlsx(batch: Batch) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = "السجلات"
-    sheet.append(["رقم المستند", *[safe(v.label) for v in plain], "مرجع نظامكم"])
+    mixed = batch.mode == Batch.Mode.MIXED
+    sheet.append(["رقم المستند", *(["النوع"] if mixed else []), *[safe(v.label) for v in plain], "مرجع نظامكم"])
     for r in records:
         values = {v.key: v for v in r.fields.all()}
-        row = [r.document.number]
+        row = [r.document.number, *([safe(r.document.template.name if r.document.template else "نص")] if mixed else [])]
         for head in plain:
             v = values.get(head.key)
             row.append(_cell(v.type, v.value) if v else "")

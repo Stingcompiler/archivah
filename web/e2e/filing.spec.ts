@@ -1,0 +1,116 @@
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { bar, closeAll, desktop, form, look, open, picture, receipt } from "./helpers";
+
+test.afterEach(({ browser }) => closeAll(browser));
+
+const field = (page: Page, key: string) => page.locator(`[data-field=${key}]`);
+const list = (page: Page, name: string) => page.getByRole("list", { name }).or(page.getByRole("table", { name }));
+const image = (name: string, buffer: Buffer) => ({ name: `${name}.jpg`, mimeType: "image/jpeg", buffer });
+const certificate = (browser: Browser) => picture(browser, ["شهادة", "الاسم: ليلى عمر الأمين"], { width: 1000, height: 440 });
+const press = (page: Page) => page.getByRole("button", { name: "اعتماد", exact: true }).click();
+/** The decision is kept on the device first, and then the screen moves on. */
+async function approve(page: Page) {
+  await expect(page).toHaveURL(/\/documents\/review\//);
+  const at = page.url();
+  await press(page);
+  await expect(page).not.toHaveURL(at);
+  await expect(bar(page)).toHaveText("متصل");
+}
+const row = (page: Page, text: string) => list(page, "المستندات").getByRole("listitem").or(list(page, "المستندات").getByRole("row")).filter({ hasText: text });
+
+test("ملفات مختلفة تُرفع معاً، فتُعرف أنواعها وتجتمع في ملف صاحبها", async ({ browser, contextOptions }) => {
+  const [phone, context] = await open(browser, "layla", contextOptions, undefined, "/archive/");
+  await expect(phone.getByText("لا ملفات بعد.")).toBeVisible();
+  await look(phone, "archive-empty");
+  await phone.getByLabel("اختيار ملفات").setInputFiles([image("استمارة", await form(browser, "ليلى")),
+    image("شهادة", await certificate(browser)), image("إشعار", await receipt(browser))]);
+
+  // Nobody picked a batch or a type.
+  await expect(phone).toHaveURL(/\/documents\/batch\//);
+  await expect(phone.getByRole("heading", { name: /^وارد / })).toBeVisible();
+  const batch = phone.url();
+  for (const type of ["استمارة تسجيل", "شهادة", "إشعار تحويل"]) await expect(row(phone, type)).toHaveCount(1, { timeout: 30_000 });
+  await look(phone, "batch-mixed");
+
+  // The form: the name is corrected, and approving it opens a file for its owner.
+  await row(phone, "استمارة تسجيل").getByRole("link").click();
+  await expect(phone.getByLabel("نوع المستند").locator("option:checked")).toHaveText("استمارة تسجيل");
+  await field(phone, "name").getByLabel(/الاسم/).fill("ليلى عمر الأمين الطيب");
+  await look(phone, "review-mixed");
+  await approve(phone);
+
+  // The certificate has a name and no number: it waits, with the file it may belong to.
+  await phone.goto(batch);
+  await row(phone, "شهادة").getByRole("link").click();
+  await approve(phone);
+  await phone.goto("/archive/");
+  await expect(list(phone, "الملفات")).toContainText("ليلى عمر الأمين الطيب");
+  await expect(list(phone, "الملفات")).toContainText("11900423311");
+  await expect(phone.getByText("عنصر واحد بانتظار المراجعة.")).toBeVisible(); // the receipt
+  await look(phone, "archive-files");
+  await phone.getByRole("button", { name: "بلا ملف (1)" }).click();
+  await expect(phone.getByText("قد يكون لأحد هؤلاء.")).toBeVisible();
+  await look(phone, "archive-waiting");
+  await phone.getByRole("button", { name: "ليلى عمر الأمين الطيب، يطابق الاسم" }).click();
+  await expect(phone.getByText("كل مستند معتمد في ملف صاحبه.")).toBeVisible();
+
+  await phone.getByRole("button", { name: "ملفات الأشخاص" }).click();
+  await phone.getByLabel("بحث باسم صاحب الملف أو رقمه").fill("١١٩٠٠٤٢٣٣١١");
+  await phone.getByRole("button", { name: "بحث" }).click();
+  await list(phone, "الملفات").getByRole("link").click();
+  await expect(phone.getByRole("heading", { name: "مستنداته (2)" })).toBeVisible();
+  await look(phone, "person-file");
+  await phone.getByRole("button", { name: "تصحيح الاسم" }).click();
+  await phone.getByLabel("اسم صاحب الملف").fill("ليلى عمر الأمين الطيب حسن");
+  await phone.getByRole("button", { name: "حفظ" }).click();
+  await expect(phone.getByRole("heading", { name: "ليلى عمر الأمين الطيب حسن" })).toBeVisible();
+
+  // Moved by hand from its own screen, and then said to be about nobody.
+  await list(phone, "مستندات الملف").getByRole("link").filter({ hasText: "شهادة" }).click();
+  await phone.getByRole("button", { name: "انقله إلى ملف آخر" }).click();
+  await phone.getByLabel("اسم صاحب المستند").fill("ليلى أخرى");
+  await phone.getByRole("button", { name: "ابحث في الملفات" }).click();
+  await expect(phone.getByText("لا ملف بهذا الاسم.")).toBeVisible();
+  await phone.getByRole("button", { name: "افتح ملفاً جديداً بهذا الاسم" }).click();
+  await expect(phone.getByRole("link", { name: "ليلى أخرى" })).toBeVisible();
+  await look(phone, "whose-file");
+
+  // Papers can be added with no network once the day's batch is known.
+  await phone.goto("/archive/");
+  await expect(list(phone, "الملفات").getByRole("link")).toHaveCount(2);
+  await context.setOffline(true);
+  await phone.getByLabel("اختيار ملفات").setInputFiles(image("ورقة", await form(browser, "بلا شبكة")));
+  await expect(phone).toHaveURL(/\/documents\/batch\//);
+  await expect(row(phone, "على الجهاز")).toHaveCount(1);
+  await context.setOffline(false);
+  await expect(row(phone, "استمارة تسجيل")).toHaveCount(2, { timeout: 30_000 });
+});
+
+test("نوع خاطئ يُصحَّح ويبقى ما كُتب، والسجل الفارغ لا يُعتمد", async ({ browser }) => {
+  const [desk] = await open(browser, "layla", { ...desktop }, undefined, "/documents/");
+  await desk.getByLabel("اختيار ملفات").setInputFiles(image("شهادة", await certificate(browser)));
+  await expect(desk).toHaveURL(/\/documents\/batch\//);
+  await expect(row(desk, "للمراجعة").filter({ hasText: "شهادة" }).or(row(desk, "يحتاج نظرك").filter({ hasText: "شهادة" })).first()).toBeVisible({ timeout: 30_000 });
+  await look(desk, "batch-mixed-desktop");
+  await row(desk, "شهادة").filter({ hasNotText: "معتمد" }).getByRole("link").first().click();
+  await field(desk, "name").getByLabel(/الاسم|اسم/).fill("ليلى المصححة");
+  await desk.getByLabel("نوع المستند").selectOption({ label: "كشف درجات" });
+  await expect(field(desk, "student_id")).toBeVisible();
+  await expect(field(desk, "name").getByLabel(/اسم/)).toHaveValue("ليلى المصححة");
+  await look(desk, "review-mixed-desktop");
+  await desk.getByLabel("نوع المستند").selectOption({ label: "نص، بلا حقول" });
+  await expect(field(desk, "page-1")).toBeVisible();
+  await field(desk, "page-1").getByLabel(/صفحة 1/).fill("");
+  await press(desk);
+  await expect(desk.getByText("السجل فارغ.")).toBeVisible();
+  await field(desk, "page-1").getByLabel(/صفحة 1/).fill("خطاب شكر من العميد");
+  await approve(desk);
+  await desk.goto("/archive/?list=waiting");
+  await expect(desk.getByText("خطاب شكر من العميد")).toBeVisible();
+  await look(desk, "archive-waiting-desktop");
+  await desk.getByRole("button", { name: "لا يخص شخصاً" }).click();
+  await expect(desk.getByText("خطاب شكر من العميد")).toHaveCount(0);
+  await desk.goto("/archive/");
+  await expect(desk.getByLabel(/^بحث/)).toBeVisible();
+  await look(desk, "archive-files-desktop");
+});

@@ -385,7 +385,8 @@ def test_a_client_system_sends_and_reads(desk):
     jobs.run_all()
     assert system.ask("get", f"documents/{first['id']}") == {"id": first["id"], "status": "needs_review"}
     document = desk.see(first["id"])
-    done = op("document.review", document["id"], fields_seen=seen(document), decision="approved", note="كما هي")
+    checked = seen(document, supplier="مكتبة النيل")
+    done = op("document.review", document["id"], fields_seen=checked, decision="approved", note="كما هي")
     assert desk.push(done)[0]["status"] == "applied"
     assert system.ask("get", f"documents/{first['id']}")["record"]["external_ref"] == "X-1"
     assert len(system.ask("get", "records")["records"]) == 1

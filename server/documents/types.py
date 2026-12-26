@@ -1,0 +1,68 @@
+"""What kind of paper is this? Suggested from its words, by rules a person can follow. The person decides."""
+
+from __future__ import annotations
+
+from core.models import has_feature
+from core.tenancy import current_tenant_id
+from payments.parsers.pdf import fold
+
+from . import processing
+from .models import ExtractionTemplate, TemplateField
+from .ready import READY
+
+TITLE_LINES = 6  # a paper says what it is at its top
+ENOUGH = 3  # its title and one field, or three fields
+
+
+def owned() -> set[str]:
+    """Ready types the organisation has a copy of. One that the admin closed counts too: it is not offered again."""
+    return set(ExtractionTemplate.objects.exclude(ready="").values_list("ready", flat=True))
+
+
+def on_offer(key: str) -> bool:
+    return "feature" not in READY[key] or has_feature(current_tenant_id(), READY[key]["feature"])
+
+
+def adopt(key: str, actor=None) -> ExtractionTemplate:
+    """The organisation's own copy of a ready type, made the first time a paper of that type comes."""
+    from . import work
+
+    work.lock("templates")
+    mine = ExtractionTemplate.objects.filter(ready=key, active=True).order_by("-id").first()
+    return mine or work.save_template(actor, READY[key]["name"], [dict(f) for f in READY[key]["fields"]], ready=key)
+
+
+def candidates() -> list[tuple[str, object, list[TemplateField]]]:
+    """(name, the template or a ready type's key, its fields). Of several copies of a ready type, the newest."""
+    rows = ExtractionTemplate.objects.filter(active=True).prefetch_related("fields").order_by("id")
+    mine = {t.ready or t.id: t for t in rows}
+    out = [(t.name, t, [f for f in t.fields.all() if f.template_version == t.version]) for t in mine.values()]
+    have = owned()
+    for key, t in READY.items():
+        if key not in have and on_offer(key):
+            out.append((t["name"], key, [TemplateField(position=i, **f) for i, f in enumerate(t["fields"], 1)]))
+    return out
+
+
+def score(texts: list[str], name: str, wanted: list[TemplateField]) -> int:
+    tops = ["\n".join(line for line in fold_lines(text)[:TITLE_LINES]) for text in texts]
+    found = {key for text in texts for key, (raw, fit) in processing.extract(text, wanted).items() if raw and fit}
+    return 2 * any(fold(name) in top for top in tops) + len(found)
+
+
+def fold_lines(text: str) -> list[str]:
+    from reading.labels import lines_of
+
+    return [line for line in (fold(x) for x in lines_of(text)) if line]
+
+
+def suggest(texts: list[str], actor=None) -> ExtractionTemplate | None:
+    """The type that explains the paper best. None when nothing does, or when two explain it equally well."""
+    if not any(texts):
+        return None
+    ranked = sorted(((score(texts, name, wanted), i, found) for i, (name, found, wanted) in enumerate(candidates())),
+                    key=lambda r: (-r[0], r[1]))  # fmt: skip
+    if not ranked or ranked[0][0] < ENOUGH or (len(ranked) > 1 and ranked[1][0] == ranked[0][0]):
+        return None
+    best = ranked[0][2]
+    return adopt(best, actor) if isinstance(best, str) else best

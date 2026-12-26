@@ -20,6 +20,7 @@ def describe(document: Document) -> dict:
         "id": str(document.id),
         "batch_id": str(document.batch_id),
         "number": document.number,
+        "template": document.template and {"id": str(document.template_id), "name": document.template.name},
         "status": record.status if record else "reading",
         "external_ref": document.external_ref,
         "pages": [
@@ -46,7 +47,7 @@ def describe(document: Document) -> dict:
 
 
 def full(rows):
-    return rows.select_related("record").prefetch_related("pages", "record__fields", "record__leases__user")
+    return rows.select_related("record", "template").prefetch_related("pages", "record__fields", "record__leases__user")
 
 
 def _batch_scope(actor: Actor, batch_id: str) -> str:

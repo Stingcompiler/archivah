@@ -1,0 +1,325 @@
+"""Papers sent unsorted: each gets its type, and those of one person come together. Doubt waits for a person."""
+
+import pytest
+
+from core.invariants import run
+from core.models import AuditEntry, Role, SyncConflict
+from core.tenancy import tenant_context
+from documents import filing
+from documents.models import ExtractionTemplate, FieldValue, Identifier, Subject
+
+from .conftest import op
+from .test_documents import approve, desk, engines, photo, seen  # noqa: F401  (fixtures)
+from .test_payments import CREDITS  # noqa: F401
+
+FORM = "استمارة تسجيل\nالاسم: {name}\nالرقم الوطني: {national}\nرقم الهاتف: {phone}\nالبرنامج: المحاسبة"
+CERTIFICATE = "شهادة\nالاسم: {name}\nالبرنامج: المحاسبة\nسنة التخرج: ٢٠٢٥\nرقم الشهادة: C-1"
+GRADES = "كشف درجات\nاسم الطالب: {name}\nالرقم الجامعي: {student}\nالمعدل: 81\nالبرنامج: المحاسبة"
+AMAL = {"name": "أمل حسن الطيب", "national": "11900423311", "phone": "0912345678"}
+
+
+@pytest.fixture
+def send(desk, engines):  # noqa: F811
+    """Sends one paper to the inbox, with what is written on it. Returns the document."""
+
+    def make(text, ok=True, **changes):
+        engines[0].say = lambda n: text
+        document = desk.see(desk.add(desk.ask("post", "inbox")["id"]))
+        if ok:
+            note = changes.pop("note", "")
+            checked = seen(document, **changes)
+            done = op("document.review", document["id"], fields_seen=checked, decision="approved", note=note)
+            answer = desk.push(done)[0]
+            assert answer["status"] == "applied", answer
+            document = desk.see(document["id"])
+        return document
+
+    return make
+
+
+def file_of(desk, document):  # noqa: F811
+    return desk.ask("get", f"documents/{document['id']}")["filing"]
+
+
+def values(document):
+    return {f["key"]: f["value"] for f in document["record"]["fields"]}
+
+
+# --------------------------------------------------------------------- types
+
+
+def test_a_paper_gets_its_type_and_the_organisation_its_copy(desk, send):  # noqa: F811
+    assert desk.ask("get", "templates")["templates"] == []
+    first = send(FORM.format(**AMAL), ok=False)
+    assert first["template"]["name"] == "استمارة تسجيل" and values(first)["national_id"] == "11900423311"
+    assert send(CERTIFICATE.format(name="أمل"), ok=False)["template"]["name"] == "شهادة"
+    assert send(GRADES.format(name="أمل", student="7001"), ok=False)["template"]["name"] == "كشف درجات"
+    receipt = send("تم التحويل بنجاح\nرقم العملية: 90010012345\nالمبلغ: 77,000.50 SDG\nالتاريخ: 20/12/2026", ok=False)
+    assert receipt["template"]["name"] == "إشعار تحويل" and values(receipt)["amount"] == "77000.5"
+    send(FORM.format(**AMAL), ok=False)  # the copy is made once
+    answer = desk.ask("get", "templates")
+    assert len(answer["templates"]) == 4
+    assert {r["key"] for r in answer["ready"] if r["used"]} == {"registration", "certificate", "grades", "receipt"}
+
+
+def test_a_letter_has_no_type_and_a_person_gives_one(desk, send):  # noqa: F811
+    letter = send("السيد العميد\nأرجو التكرم بالموافقة على سفري غداً", ok=False)
+    assert letter["template"] is None and values(letter) == {
+        "page-1": "السيد العميد\nأرجو التكرم بالموافقة على سفري غداً"
+    }
+    path = f"documents/{letter['id']}/type"
+    form = desk.ask("post", path, {"type": "ready:registration"})["document"]
+    assert form["template"]["name"] == "استمارة تسجيل" and values(form)["name"] == ""
+    # What a person typed stays where the next type has the same field, and nothing read is lost.
+    change = {"name": seen(form, name="هبة علي عمر")["name"]}
+    desk.push(op("document.review", form["id"], fields_seen=change))
+    grades = desk.ask("post", path, {"type": "ready:grades"})["document"]
+    assert values(grades)["name"] == "هبة علي عمر" and "national_id" not in values(grades)
+    with tenant_context(desk.tenant.id):
+        kept = AuditEntry.objects.filter(action="record.retyped").order_by("at").first().data["before"]
+    assert kept["page-1"][0].startswith("السيد العميد")
+    desk.ask("post", path, {"type": "ready:nothing"}, 404)
+    desk.ask("post", path, {"type": "text"})
+    assert not any(run().values())
+
+
+def test_a_closed_type_is_not_brought_back(desk, send):  # noqa: F811
+    first = send(FORM.format(**AMAL), ok=False)
+    desk.ask("post", f"templates/{first['template']['id']}/close")
+    assert send(FORM.format(**AMAL), ok=False)["template"] is None
+
+
+def test_the_type_changes_only_while_it_may(desk, send, sign_in):  # noqa: F811
+    paper = send(FORM.format(**AMAL), ok=False)
+    path = f"documents/{paper['id']}/type"
+    other = sign_in("a", "omar", Role.ENTRY)
+    other.ask("post", f"documents/{paper['id']}/open")
+    assert desk.ask("post", path, {"type": "text"}, 409)["code"] == "leased"
+    other.ask("post", f"batches/{paper['batch_id']}/release")
+    assert approve(desk, paper)["status"] == "applied"
+    assert desk.ask("post", path, {"type": "text"}, 409)["code"] == "record_closed"
+    plain = desk.add(desk.batch())
+    assert desk.ask("post", f"documents/{plain}/type", {"type": "text"}, 409)["code"] == "type_fixed"
+    sign_in("a", "huda", Role.REVIEWER).ask("post", path, {"type": "text"}, 403)
+
+
+def test_a_waiting_choice_about_a_field_that_is_gone(desk, send, sign_in):  # noqa: F811
+    paper = send(FORM.format(**AMAL), ok=False)
+    late = seen(paper, name="قيمتي")["name"]
+    desk.push(op("document.review", paper["id"], fields_seen={"name": seen(paper, name="أولى")["name"]}))
+    assert desk.push(op("document.review", paper["id"], fields_seen={"name": late}))[0]["status"] == "conflict"
+    desk.ask("post", f"documents/{paper['id']}/type", {"type": "text"})
+    with tenant_context(desk.tenant.id):
+        assert SyncConflict.objects.get().status == SyncConflict.Status.SUPERSEDED
+
+
+def test_an_empty_record_is_not_approved(desk, send, engines):  # noqa: F811
+    engines.clear()
+    paper = desk.see(desk.add(desk.ask("post", "inbox")["id"]))
+    refused = approve(desk, paper)
+    assert (refused["status"], refused["code"]) == ("rejected", "empty_record")
+    form = desk.ask("post", f"documents/{paper['id']}/type", {"type": "ready:registration"})["document"]
+    empty = op("document.review", form["id"], fields_seen=seen(form), decision="approved", note="لا شيء فيه")
+    assert desk.push(empty)[0]["code"] == "empty_record"
+    assert approve(desk, form, name="أمل حسن الطيب")["status"] == "applied"
+
+
+# --------------------------------------------------------------------- files
+
+
+def test_the_same_number_brings_papers_together(desk, send):  # noqa: F811
+    first = file_of(desk, send(FORM.format(**AMAL)))
+    assert first["state"] == "filed" and first["subject"]["name"] == "أمل حسن الطيب"
+    # The fourth name was not written on the first paper, and the digits are Arabic on the second.
+    again = send(FORM.format(name="أمل حسن الطّيب إبراهيم", national="١١٩٠٠٤٢٣٣١١", phone="0900000001"))
+    assert file_of(desk, again)["subject"] == first["subject"]
+    listed = desk.ask("get", "subjects")
+    assert [(s["name"], s["documents"]) for s in listed["subjects"]] == [("أمل حسن الطيب", 2)]
+    assert (listed["waiting"], listed["to_review"]) == (0, 0)
+    one = desk.ask("get", f"subjects/{first['subject']['id']}")
+    assert len(one["records"]) == 2 and one["numbers"][0] == {"label": "الرقم الوطني", "value": "11900423311"}
+    for q in ("امل حسن", "١١٩٠٠٤٢٣٣١١", "+249912345678", "11900423311 الطيب"):
+        assert len(desk.ask("get", f"subjects?q={q.replace('+', '%2B')}")["subjects"]) == 1, q
+    assert desk.ask("get", "subjects?q=هبة")["subjects"] == []
+
+
+def test_a_name_alone_is_only_a_suggestion(desk, send):  # noqa: F811
+    form = file_of(desk, send(FORM.format(**AMAL)))
+    paper = send(CERTIFICATE.format(name="امل حسن الطيب"))
+    waits = file_of(desk, paper)
+    assert waits["state"] == "waiting" and waits["found"] == [form["subject"] | {"by": "الاسم"}]
+    row = desk.ask("get", "waiting")["records"][0]
+    assert row["document_id"] == paper["id"] and row["found"] == waits["found"]
+    done = desk.ask("post", f"documents/{paper['id']}/file", {"subject_id": form["subject"]["id"]})
+    assert done["subject"] == form["subject"] and desk.ask("get", "waiting")["records"] == []
+    # Another of the same name, and the person says it is someone else.
+    second = send(CERTIFICATE.format(name="أمل حسن الطيب"))
+    assert file_of(desk, second)["state"] == "waiting"
+    made = desk.ask("post", f"documents/{second['id']}/file", {"name": "أمل حسن الطيب"})["subject"]
+    assert made["id"] != form["subject"]["id"]
+    assert len(file_of(desk, send(CERTIFICATE.format(name="أمل حسن الطيب")))["found"]) == 2
+
+
+def test_someone_new_gets_a_file(desk, send):  # noqa: F811
+    send(FORM.format(**AMAL))
+    assert file_of(desk, send(CERTIFICATE.format(name="هبة علي عمر")))["subject"]["name"] == "هبة علي عمر"
+    # The same name with another national number is another person.
+    other = file_of(desk, send(FORM.format(name=AMAL["name"], national="22000000000", phone="0911111111")))
+    assert other["state"] == "filed"
+    assert [s["documents"] for s in desk.ask("get", "subjects")["subjects"]] == [1, 1, 1]
+
+
+@pytest.mark.parametrize(
+    "paper, by",
+    [
+        ({"name": "سارة حسن الطيب", "national": "22000000000"}, "رقم الهاتف"),  # a sister with the same phone
+        ({"name": "كمال آدم إدريس", "phone": "0911111111"}, "الرقم الوطني"),  # one of the two is mistyped
+        ({"name": ""}, None),  # the national number is enough by itself
+    ],
+)
+def test_numbers_that_do_not_agree_wait(desk, send, paper, by):  # noqa: F811
+    first = file_of(desk, send(FORM.format(**AMAL)))
+    text = FORM.format(**AMAL | paper)
+    document = send(text, ok=False)
+    checked = seen(document, **({"name": ""} if by is None else {}))  # a person sees that no name is written
+    done = op("document.review", document["id"], fields_seen=checked, decision="approved", note="كما هي")
+    assert desk.push(done)[0]["status"] == "applied"
+    second = file_of(desk, document)
+    if by is None:
+        assert second["subject"] == first["subject"]
+    else:
+        assert second["state"] == "waiting" and second["found"][0]["by"] == by
+
+
+def test_the_same_phone_and_name(desk, send):  # noqa: F811
+    first = file_of(desk, send(FORM.format(**AMAL)))
+    text = FORM.format(name="أمل حسن الطيب", national="", phone="+249912345678")
+    second = send(text, national_id="", phone="+249912345678", note="الرقم بمفتاح الدولة")
+    assert file_of(desk, second)["subject"] == first["subject"]
+
+
+def test_moving_a_paper_moves_what_it_proves(desk, send):  # noqa: F811
+    paper = send(FORM.format(**AMAL))
+    wrong = file_of(desk, paper)["subject"]
+    right = desk.ask("post", f"documents/{paper['id']}/file", {"name": "أمل حسن الطيب"})["subject"]
+    assert [s["id"] for s in desk.ask("get", "subjects")["subjects"]] == [right["id"]]  # an empty file is not shown
+    assert file_of(desk, send(FORM.format(**AMAL)))["subject"] == right
+    assert desk.ask("post", f"subjects/{right['id']}", {"name": "أمل الطيب"})["name"] == "أمل الطيب"
+    desk.ask("post", f"subjects/{right['id']}", {"name": " . "}, 400)
+    desk.ask("post", f"documents/{paper['id']}/file", {}, 400)
+    assert desk.ask("post", f"documents/{paper['id']}/file", {"none": True})["state"] == "none"
+    with tenant_context(desk.tenant.id):
+        moves = AuditEntry.objects.filter(action="document.filed", entity_id=paper["id"]).order_by("at")
+        assert [m.data["subject"] for m in moves] == [wrong["id"], right["id"], ""]
+    assert not any(run().values())
+
+
+def test_only_approved_papers_are_filed(desk, send, sign_in):  # noqa: F811
+    paper = send(FORM.format(**AMAL), ok=False)
+    assert file_of(desk, paper) is None and desk.ask("get", "subjects")["to_review"] == 1
+    desk.ask("post", f"documents/{paper['id']}/file", {"name": "أمل"}, 404)
+    approve(desk, paper)
+    looker = sign_in("a", "huda", Role.REVIEWER)
+    looker.ask("post", f"documents/{paper['id']}/file", {"none": True}, 403)
+    assert len(looker.ask("get", "subjects")["subjects"]) == 1
+
+
+def test_a_type_the_organisation_made_itself(desk, send, engines):  # noqa: F811
+    fields = [{"key": "field_1", "label": "اسم الطالب", "type": "text", "words": ["اسم الطالب"]},
+              {"key": "field_2", "label": "رقم القيد", "type": "text", "words": ["رقم القيد"]}]  # fmt: skip
+    made = desk.ask("post", "templates", {"name": "بطاقة طالب", "fields": fields}, 201)
+    first = file_of(desk, send(GRADES.format(name="أمل حسن الطيب", student="7001")))
+    card = send("بطاقة طالب\nاسم الطالب: أمل حسن الطيب\nرقم القيد: 7001")
+    assert card["template"]["id"] == made["id"] and file_of(desk, card)["subject"] == first["subject"]
+
+
+def test_an_invoice_is_about_no_person(desk, send):  # noqa: F811
+    table = "|الصنف|الكمية|السعر|الإجمالي|\n|دفاتر|2|5|10|"
+    text = f"فاتورة\nالمورد: مكتبة النيل\nالتاريخ: 01/12/2026\n{table}\nالمجموع: 10"
+    paper = send(text)
+    assert paper["template"]["name"] == "فاتورة" and file_of(desk, paper)["state"] == "none"
+    assert desk.ask("get", "waiting")["records"] == []
+
+
+def test_one_organisation_never_meets_the_other(desk, send, sign_in):  # noqa: F811
+    first = file_of(desk, send(FORM.format(**AMAL)))
+    b = sign_in("b", "omar")
+    batch = b.ask("post", "inbox")["id"]
+    b.push(op("document.create", batch_id=batch, captures=[b.upload(photo(), "document")[1]]))
+    from core import jobs
+
+    jobs.run_all()
+    paper = b.ask("get", f"batches/{batch}")["documents"][0]
+    assert approve(b, paper)["status"] == "applied"
+    theirs = b.ask("get", f"documents/{paper['id']}")["filing"]
+    assert theirs["state"] == "filed" and theirs["subject"]["id"] != first["subject"]["id"]
+    b.ask("post", f"documents/{paper['id']}/file", {"subject_id": first["subject"]["id"]}, 404)
+    with tenant_context(desk.tenant.id):
+        assert Subject.objects.count() == 1 and Identifier.objects.count() == 2
+
+
+# ------------------------------------------------------------------ payments
+
+
+def test_a_receipt_finds_its_payment_and_a_person_theirs(desk, send, sign_in):  # noqa: F811
+    desk.ask("post", "accounts", {"bank": "بنك", "number": "777001"}, 201)
+    desk.ask("post", "payers", {"payers": [{"external_id": "7001", "name": "أمل حسن الطيب"}]}, 201)
+    sent = op("claim.create", payer_id="7001", payer_name="أمل حسن الطيب", reference="90010012345",
+              amount=7700050, paid_on="2026-12-20")  # fmt: skip
+    assert desk.push(sent)[0]["status"] == "applied"
+    receipt = "إشعار تحويل\nرقم العملية: {}\nالمبلغ: 77,000.50\nالتاريخ: 20/12/2026"
+    found = file_of(desk, send(receipt.format("90010012345")))
+    assert found["state"] == "none" and found["payment"]["reference"] == "90010012345"
+    assert file_of(desk, send(receipt.format("90010099999")))["payment"] == {}
+    subject = file_of(desk, send(GRADES.format(name="أمل حسن الطيب", student="7001")))["subject"]
+    assert len(desk.ask("get", f"subjects/{subject['id']}")["payments"]) == 1
+    # Who may not see everyone's payments does not meet them here.
+    entry = sign_in("a", "omar", Role.ENTRY)
+    assert "payments" not in entry.ask("get", f"subjects/{subject['id']}")
+
+
+# --------------------------------------------------------------------- rules
+
+
+@pytest.mark.parametrize(
+    "a, b, same",
+    [
+        ("أحمد عبد الله عمر", "احمد عبدالله عمر", True),
+        ("فاطمة على حسن", "فاطمه علي حسن", True),
+        ("أحمد عثمان", "أحمد عثمان علي", True),
+        ("أحمد", "أحمد عثمان", False),  # one name says too little
+        ("أحمد عثمان علي", "أحمد عثمان عمر", False),
+        ("", "", False),
+    ],
+)
+def test_names(a, b, same):
+    assert filing.same_name(filing.name_key(a), filing.name_key(b)) is same
+
+
+def test_a_mixed_batch_in_one_sheet(desk, send):  # noqa: F811
+    import io
+
+    import openpyxl
+
+    paper = send(FORM.format(**AMAL))
+    send(CERTIFICATE.format(name="هبة علي عمر"))
+    content = desk.ask("get", f"batches/{paper['batch_id']}/export")
+    rows = list(openpyxl.load_workbook(io.BytesIO(content)).active.values)
+    assert rows[0][:3] == ("رقم المستند", "النوع", "الاسم")
+    assert [r[1:3] for r in rows[1:]] == [("استمارة تسجيل", "أمل حسن الطيب"), ("شهادة", "هبة علي عمر")]
+
+
+def test_every_document_has_the_type_of_its_batch(desk):  # noqa: F811
+    batch = desk.batch()
+    paper = desk.see(desk.add(batch))
+    with tenant_context(desk.tenant.id):
+        assert paper["template"]["id"] == str(ExtractionTemplate.objects.get().id)
+        assert FieldValue.objects.count() == 5
+
+
+@pytest.mark.parametrize("text, value", [("77,000.50 SDG", "77000.5"), ("١٢٠٠ ج.س", "1200"), ("500 جنيه سوداني", "500"),
+                                         ("5 صناديق", "5 صناديق"), ("0912345678", "0912345678")])  # fmt: skip
+def test_an_amount_without_its_currency(text, value):
+    from documents import fields
+
+    assert fields.normal("number", text) == value

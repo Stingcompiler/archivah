@@ -61,6 +61,14 @@ def _close(actor: Actor, conflict: SyncConflict, status: str) -> None:
     _log(actor, conflict, f"conflict.{status}")
 
 
+def supersede(actor: Actor, entity) -> None:
+    """The fields that waited for a choice are gone. Call with the entity locked."""
+    for older in SyncConflict.objects.select_for_update().filter(
+        entity_id=entity.id, status=SyncConflict.Status.OPEN
+    ):  # fmt: skip
+        _close(actor, older, SyncConflict.Status.SUPERSEDED)
+
+
 def open_conflict(actor: Actor, entity, field: str, mine: str, server: str) -> None:
     """Call with the entity locked."""
     kind = entity._meta.model_name

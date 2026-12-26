@@ -1,17 +1,45 @@
 import { api, Unreachable } from "./api";
-import { capturesOf } from "./captures";
+import { capturesOf, keepCapture } from "./captures";
 import { db, deviceNow, type Doc, type DocField, getMeta, keepFor, type SessionInfo, setMeta } from "./db";
 import type { TemplateField } from "./fields";
-import { followed, runSync, type Typed } from "./sync";
+import { createDocument, followed, runSync, type Typed } from "./sync";
 
 export interface Batch {
-  id: string; name: string; mode: "extract" | "convert"; status: "open" | "completed"; created_at: string;
+  id: string; name: string; mode: "extract" | "convert" | "mixed"; status: "open" | "completed"; created_at: string;
   template: { id: string; name: string } | null;
   documents_total: number; reading: number; to_review: number; approved: number; rejected: number;
 }
 export interface Template {
   id: string; name: string; ready: string; version: number; active: boolean; sample_id: string | null; fields: TemplateField[];
 }
+/** A ready type. `used`: the organisation has its own copy, or closed it. */
+export interface ReadyType { key: string; name: string; fields: TemplateField[]; used: boolean }
+export const typeOf = (b: Batch) =>
+  b.template?.name ?? (b.mode === "mixed" ? "أنواع مختلفة" : "تحويل إلى نص");
+export const templateOf = (doc: Doc, batch: Batch | undefined) => (doc.template === undefined ? batch?.template : doc.template);
+
+/** The batch for papers nobody sorted. Without a network, the one this device used last. */
+export async function inbox(): Promise<string> {
+  const device = await deviceNow();
+  try {
+    const batch = await api<Batch>("/inbox", { method: "POST" });
+    await keepFor(device, [db.lists, db.meta], async () => {
+      await db.lists.put({ path: `/batches/${batch.id}`, data: { batch }, at: Date.now() });
+      await setMeta("inbox", batch.id);
+    });
+    return batch.id;
+  } catch (why) {
+    const last = why instanceof Unreachable ? await getMeta<string>("inbox") : undefined;
+    if (last) return last;
+    throw why;
+  }
+}
+
+/** Every file is a document, or with `split` every page of it. */
+export async function addFiles(batch: string, files: File[], split: boolean): Promise<void> {
+  for (const file of files) await createDocument(batch, [await keepCapture(file, "document")], { split });
+}
+
 export const isItems = (f: { type: DocField["type"] }) => f.type === "items";
 
 /** How many batches keep their records on the device. */
@@ -72,8 +100,9 @@ export async function takeForOffline(batch: Batch, count: number, onDone: (done:
   const { documents } = await api<{ documents: Doc[] }>(`/batches/${batch.id}/lease`, { method: "POST", body: { count } });
   for (const doc of documents) await putDoc(doc, device);
   await keep(`/batches/${batch.id}`, device);
-  for (const version of new Set(documents.map((d) => d.record!.template_version)))
-    if (batch.template && version) await keep(templatePath(batch.template.id, version), device);
+  const rules = documents.map((d) => ({ of: templateOf(d, batch), version: d.record!.template_version }));
+  for (const path of new Set(rules.flatMap(({ of, version }) => (of && version ? [templatePath(of.id, version)] : []))))
+    await keep(path, device);
   const pictures = documents.flatMap((d) => d.pages.map((p) => p.file_id)).filter((f) => f !== null);
   let done = 0;
   onDone(0, pictures.length);

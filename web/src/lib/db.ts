@@ -56,6 +56,8 @@ export interface Doc {
   batch_id: string;
   number: number; // 0 until the server gives one
   status: "local" | "reading" | "needs_review" | "approved" | "rejected";
+  /** Its type. null: its text is what is reviewed. Missing in a copy kept before each document had its own. */
+  template?: { id: string; name: string } | null;
   external_ref: string;
   pages: { number: number; file_id: string | null; problem: string }[];
   record: {

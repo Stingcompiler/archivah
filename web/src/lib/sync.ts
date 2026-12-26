@@ -51,6 +51,7 @@ async function settle(item: OutboxItem, result: PushResult, device: string) {
     } else {
       await db.outbox.delete(item.order);
       await db.captures.bulkDelete(capturesOf(item)); // the server has the picture now
+      await setMeta("arrived", Date.now());
     }
     const later = await db.outbox.where("entity_id").equals(item.entity_id).filter((i) => i.state !== "rejected").count();
     if (result.entity && !later)

@@ -51,6 +51,7 @@ class Batch(TenantModel):
     class Mode(models.TextChoices):
         EXTRACT = "extract"
         CONVERT = "convert"  # no template: the text of each page is what is reviewed
+        MIXED = "mixed"  # any papers: the type of each is suggested from its words, and a person may change it
 
     name = models.CharField(max_length=120)
     mode = models.CharField(max_length=10, choices=Mode, default=Mode.EXTRACT)
@@ -61,7 +62,25 @@ class Batch(TenantModel):
     completed_at = models.DateTimeField(null=True)
 
 
+class Subject(TenantModel):
+    """The file of one person: the documents that are about them. Its numbers are those of its documents, so moving
+    a document moves what it proves."""
+
+    name = models.CharField(max_length=200)
+    name_key = models.CharField(max_length=200)  # as compared
+    created_by = models.ForeignKey(User, null=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["tenant", "name_key", "id"])]
+
+
 class Document(TenantModel):
+    class Filing(models.TextChoices):
+        WAITING = ""  # once approved, a person says whose it is
+        FILED = "filed"
+        NONE = "none"  # about no person, such as an invoice
+
     class Status(models.TextChoices):
         UPLOADED = "uploaded"
         READ = "read"  # its record exists; whether it is approved is the record's state
@@ -69,13 +88,35 @@ class Document(TenantModel):
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="documents")
     number = models.PositiveIntegerField()  # its place in the batch
     status = models.CharField(max_length=10, choices=Status, default=Status.UPLOADED)
+    # Its own type: in a mixed batch each has one. Without a type, its text is what is reviewed.
+    template = models.ForeignKey(ExtractionTemplate, null=True, on_delete=models.PROTECT, related_name="+")
+    subject = models.ForeignKey(Subject, null=True, on_delete=models.PROTECT, related_name="documents")
+    filing = models.CharField(max_length=10, choices=Filing, default=Filing.WAITING, blank=True)
     external_ref = models.CharField(max_length=120, blank=True)  # the client system's own record
     created_by = models.ForeignKey(User, null=True, on_delete=models.PROTECT, related_name="+")
     created_at_device = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["batch", "number"], name="document_number_once")]
+        constraints = [
+            models.UniqueConstraint(fields=["batch", "number"], name="document_number_once"),
+            models.CheckConstraint(
+                condition=Q(filing="filed", subject__isnull=False) | (~Q(filing="filed") & Q(subject=None)),
+                name="filed_in_a_file",
+            ),
+        ]
+
+
+class Identifier(TenantModel):
+    """A number in an approved document that says whose it is."""
+
+    document = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="identifiers")
+    kind = models.CharField(max_length=20)
+    value = models.CharField(max_length=80)  # as compared (R8)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["document", "kind"], name="identifier_kind_once")]
+        indexes = [models.Index(fields=["tenant", "kind", "value"])]
 
 
 class Page(TenantModel):

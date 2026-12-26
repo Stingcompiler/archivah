@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import timedelta
 
 from django.db import transaction
@@ -54,7 +55,7 @@ def save_template(actor: Actor, name: str, wanted: list[dict], *, template=None,
     """Editing writes a new version of the fields. Records read before keep theirs (WORK_ORDER 7.2)."""
     with transaction.atomic():
         if template is None:
-            template = ExtractionTemplate(name=name, ready=ready, created_by=actor.user, version=1)
+            template = ExtractionTemplate(name=name, ready=ready, created_by=actor and actor.user, version=1)
         else:
             template = ExtractionTemplate.objects.select_for_update().get(id=template.id)
             template.name, template.version = name, template.version + 1
@@ -96,7 +97,7 @@ def add_document(actor: Actor, batch_id, sources: list[FileObject], *, split=Fal
         made = []
         for group in [[p] for p in pages] if split else [pages]:
             number += 1
-            document = Document(batch=batch, number=number, external_ref=external_ref,
+            document = Document(batch=batch, template=batch.template, number=number, external_ref=external_ref,
                                 created_by=actor.user if actor else None, **known)  # fmt: skip
             known.pop("id", None)  # the device names the first one; the rest are made here
             document.save(force_insert=True)
@@ -226,11 +227,85 @@ def review(actor: Actor, document_id, seen: dict[str, dict], *, decision="", not
 
 
 def lock_record(document_id) -> ExtractionRecord:
-    rows = ExtractionRecord.objects.select_for_update(of=("self",)).select_related("document__batch")
+    rows = ExtractionRecord.objects.select_for_update(of=("self",)).select_related(
+        "document__batch", "document__template"
+    )
     record = rows.filter(document=document_id).first()
     if record is None:
         raise missing()
     return record
+
+
+def set_type(actor: Actor, document_id, choice: str) -> Document:
+    """Another type for a document of a mixed batch: a template's id, "ready:<key>", or "text".
+
+    Its pages are not read again. What was typed stays where the new type has the same field, and what the first
+    type read goes to the log, which nothing erases (I9).
+    """
+    from core.conflicts import supersede
+
+    from . import types
+    from .ready import READY
+
+    with transaction.atomic():
+        record = lock_record(document_id)
+        document = record.document
+        if record.status != R.NEEDS_REVIEW:
+            raise ApiError("record_closed", "اتُّخذ قرار في هذا السجل من قبل.", 409)
+        if document.batch.mode != Batch.Mode.MIXED:
+            raise ApiError("type_fixed", "نوع مستندات هذه الدفعة ثابت.", 409)
+        holder = active(record.id)
+        if holder and holder.user_id != actor.user.id:
+            raise ApiError("leased", f"السجل محجوز الآن لدى {holder.user.name}.", 409)
+        kind, _, key = choice.partition(":")
+        if choice == "text":
+            template = None
+        elif kind == "ready" and key in READY and types.on_offer(key):
+            template = types.adopt(key, actor)
+        else:
+            template = ExtractionTemplate.objects.filter(id=as_uuid(choice), active=True).first()
+            if template is None:
+                raise missing()
+        if template and template.id == document.template_id:
+            return document
+        old = list(record.fields.all())
+        typed = {v.key: v.value for v in old if v.value != rules.normal(v.type, v.read_value)}
+        texts = [(p.text, p.second_text) for p in document.pages.all()]
+        supersede(actor, document)
+        record.fields.all().delete()
+        document.template = template
+        document.save(update_fields=["template"])
+        record.template_version, values = processing.values_of(template, texts)
+        record.version += 1
+        record.save()
+        for value in values:
+            value.record = record
+            if value.key in typed:
+                value.value, value.flag = rules.normal(value.type, typed[value.key]), ""
+            value.save()
+        kept = {} if personal() else {v.key: [v.read_value, v.value] for v in old}
+        log(record, "record.retyped", actor, before=kept)
+    return document
+
+
+def as_uuid(text: str):
+    try:
+        return uuid.UUID(text)
+    except ValueError:
+        return None
+
+
+def inbox(actor: Actor) -> Batch:
+    """Where papers go when nobody sorted them: one mixed batch for each day, while it is open."""
+    name = f"وارد {timezone.localdate().isoformat()}"
+    with transaction.atomic():
+        lock("inbox")
+        batch = Batch.objects.filter(name=name, mode=Batch.Mode.MIXED, status=Batch.Status.OPEN).first()
+        if batch is None:
+            batch = Batch(name=name, mode=Batch.Mode.MIXED, created_by=actor.user)
+            batch.save()
+            audit("batch.created", batch, actor=actor)
+    return batch
 
 
 def write_field(actor: Actor, record: ExtractionRecord, key: str, value: str) -> None:
@@ -242,11 +317,14 @@ def write_field(actor: Actor, record: ExtractionRecord, key: str, value: str) ->
 
 
 def _wanted(record: ExtractionRecord) -> list[TemplateField]:
-    template = record.document.batch.template_id
+    template = record.document.template_id
     return list(TemplateField.objects.filter(template=template, template_version=record.template_version))
 
 
 def _write(actor, record, values, before, decision, note) -> None:
+    if decision == R.APPROVED and not any(row.value.strip() for row in values.values()):
+        # Nobody would ever find it: the archive searches what is written.
+        raise ApiError("empty_record", "السجل فارغ. اكتب ما في المستند، أو سطراً يصفه، ثم اعتمده.")
     if record.template_version:
         broken = rules.flags(_wanted(record), {k: v.value for k, v in values.items()})
         for key, row in values.items():
@@ -269,6 +347,10 @@ def _write(actor, record, values, before, decision, note) -> None:
         record.decided_by, record.decided_at = actor.user, timezone.now()
         BatchLease.objects.filter(record=record, released_at=None).update(released_at=timezone.now())
     record.save()
+    if decision == R.APPROVED:
+        from . import filing
+
+        filing.approved(actor, record)
     if personal():  # their documents are deleted for good, and the log never is: it keeps no content of theirs
         before, note = sorted(before), ""
     log(record, f"record.{decision or 'corrected'}", actor, before=before, note=note)
