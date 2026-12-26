@@ -21,10 +21,12 @@ from reading.images import prepare
 
 from . import fields as rules
 from .models import Batch, Document, ExtractionRecord, FieldValue, Page, TemplateField
+from .ready import KNOWN_LABELS
 
 MAX_PAGES = 200
 TURN = 20  # seconds of reading before the others in the queue get theirs
 T = TemplateField.Type
+STOP = rf"(?<!\w)(?:{labels.pattern(KNOWN_LABELS)})(?=\s*[:：])"  # another label: the value before it ends
 
 
 def pdf_pages(content: bytes) -> int:
@@ -132,11 +134,11 @@ def extract(text: str, wanted: list[TemplateField]) -> dict[str, tuple[str, bool
         marks = {f.key: rf"(?<!\w)(?:{labels.pattern(f.words or [f.label])})(?!\w)" for f in plain}
 
         def fits(key: str, value: str) -> bool:
-            f = by_key[key]
-            return bool(value) and not rules.broken(f.type, f.rules, rules.normal(f.type, value))
+            f = by_key.get(key)
+            return f is not None and bool(value) and not rules.broken(f.type, f.rules, rules.normal(f.type, value))
 
-        for key, found in labels.read(text, marks, fits).items():
-            if found:
+        for key, found in labels.read(text, marks | {"another label": STOP}, fits).items():
+            if found and key in by_key:
                 out[key] = (found.raw[: rules.MAX_VALUE], found.fits)
     for f in wanted:
         if f.type == T.ITEMS and (lines := table_items(text)):

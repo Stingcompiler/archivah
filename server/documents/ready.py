@@ -52,12 +52,15 @@ READY = {
     },
     "receipt": {
         "name": "إشعار تحويل",
+        "titles": ["transfer receipt", "transaction receipt", "إشعار عملية"],  # bank apps write these too
         "feature": "payments",
         "fields": [
-            _f("reference", "رقم العملية", words=["رقم المعاملة", "الرقم المرجعي", "رقم المرجع"], required=True),
-            _f("amount", "المبلغ", "number", ["مبلغ التحويل", "المبلغ المحول"], required=True, min="0"),
-            _f("date", "التاريخ", "date", ["تاريخ العملية", "تاريخ التحويل", "التاريخ والوقت"]),
-            _f("payer", "المحوّل", words=["من حساب", "اسم المحول", "المرسل"]),
+            _f("reference", "رقم العملية", words=["رقم المعاملة", "الرقم المرجعي", "رقم المرجع",
+                                              "transaction id", "reference number", "reference no", "reference"],
+               required=True),
+            _f("amount", "المبلغ", "number", ["مبلغ التحويل", "المبلغ المحول", "amount"], required=True, min="0"),
+            _f("date", "التاريخ", "date", ["تاريخ العملية", "تاريخ التحويل", "التاريخ والوقت", "date"]),
+            _f("payer", "المحوّل", words=["من حساب", "اسم المحول", "المرسل", "from account", "sender"]),
         ],
     },
     "invoice": {
@@ -73,3 +76,13 @@ READY = {
         ],
     },
 }  # fmt: skip
+
+# Labels that papers carry and few templates ask for. With a colon after it, one ends the value before it: an engine
+# may write a whole page as one line.
+OTHER_LABELS = [
+    "تاريخ التسجيل", "تاريخ الإصدار", "تاريخ الانتهاء", "تاريخ التقديم", "تاريخ الطلب", "مكان الميلاد", "الجنسية",
+    "الجنس", "النوع", "العمر", "الحالة", "الحالة الاجتماعية", "فصيلة الدم", "البريد الإلكتروني", "المدينة", "الولاية",
+    "ولي الأمر", "اسم ولي الأمر", "المستوى", "الفصل الدراسي", "الدفعة", "رقم الاستمارة", "رقم الملف", "المرفقات",
+    "ملاحظات", "الملاحظات", "التوقيع", "الختم", "status", "notes", "signature",
+]  # fmt: skip
+KNOWN_LABELS = sorted({w for t in READY.values() for f in t["fields"] for w in f["words"]} | set(OTHER_LABELS))

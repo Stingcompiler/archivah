@@ -10,7 +10,7 @@ from . import processing
 from .models import ExtractionTemplate, TemplateField
 from .ready import READY
 
-TITLE_LINES = 6  # a paper says what it is at its top
+TITLE_LINES, TITLE_LETTERS = 6, 120  # a paper says what it is at its top. An engine may write it all as one line
 ENOUGH = 3  # its title and one field, or three fields
 
 
@@ -44,10 +44,15 @@ def candidates() -> list[tuple[str, object, list[TemplateField]]]:
     return out
 
 
-def score(texts: list[str], name: str, wanted: list[TemplateField]) -> int:
-    tops = ["\n".join(line for line in fold_lines(text)[:TITLE_LINES]) for text in texts]
+def score(texts: list[str], name: str, kind, wanted: list[TemplateField]) -> int:
+    tops = ["\n".join(fold_lines(text)[:TITLE_LINES])[:TITLE_LETTERS] for text in texts]
     found = {key for text in texts for key, (raw, fit) in processing.extract(text, wanted).items() if raw and fit}
-    return 2 * any(fold(name) in top for top in tops) + len(found)
+    return 2 * any(fold(name) in top for name in [name, *titles(kind)] for top in tops) + len(found)
+
+
+def titles(kind) -> list[str]:
+    """What else a ready type is called at the top of its papers."""
+    return READY.get(kind if isinstance(kind, str) else kind.ready, {}).get("titles", [])
 
 
 def fold_lines(text: str) -> list[str]:
@@ -60,8 +65,8 @@ def suggest(texts: list[str], actor=None) -> ExtractionTemplate | None:
     """The type that explains the paper best. None when nothing does, or when two explain it equally well."""
     if not any(texts):
         return None
-    ranked = sorted(((score(texts, name, wanted), i, found) for i, (name, found, wanted) in enumerate(candidates())),
-                    key=lambda r: (-r[0], r[1]))  # fmt: skip
+    scores = [(score(texts, name, kind, wanted), i, kind) for i, (name, kind, wanted) in enumerate(candidates())]
+    ranked = sorted(scores, key=lambda r: (-r[0], r[1]))
     if not ranked or ranked[0][0] < ENOUGH or (len(ranked) > 1 and ranked[1][0] == ranked[0][0]):
         return None
     best = ranked[0][2]
