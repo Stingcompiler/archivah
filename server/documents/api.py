@@ -4,7 +4,7 @@ import re
 import secrets
 
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import serializers
@@ -25,9 +25,19 @@ from core.tenant_view import TenantView
 from core.text import latin_digits
 from links.keys import KeyThrottle
 
-from . import exports, work
+from . import exports, filing, types, work
 from .fields import RuleData
-from .models import Batch, Document, ExtractionRecord, ExtractionTemplate, FieldValue, TemplateField, VerificationToken
+from .models import (
+    Batch,
+    Document,
+    ExtractionRecord,
+    ExtractionTemplate,
+    FieldValue,
+    Identifier,
+    Subject,
+    TemplateField,
+    VerificationToken,
+)
 from .ops import describe, full
 from .ready import READY
 
@@ -92,10 +102,11 @@ class Templates(DocumentsView):
 
     def get(self, request):
         rows = ExtractionTemplate.objects.filter(active=True).prefetch_related("fields").order_by("created_at")
+        have = types.owned()
         mine = [describe_template(t, [f for f in t.fields.all() if f.template_version == t.version]) for t in rows]
         ready = [
-            {"key": k, "name": t["name"], "fields": t["fields"]} for k, t in READY.items()
-            if "feature" not in t or has_feature(self.actor.tenant.id, t["feature"])
+            {"key": k, "name": t["name"], "fields": t["fields"], "used": k in have} for k, t in READY.items()
+            if types.on_offer(k)
         ]  # fmt: skip
         return Response({"templates": mine, "ready": [] if self.actor.key else ready})
 
@@ -195,6 +206,15 @@ class Batches(DocumentsView):
             return describe_batch(batches().get(id=row.id))
 
         return once(request, make)
+
+
+class Inbox(DocumentsView):
+    """The batch for papers that nobody sorted. Asking twice gives the same one."""
+
+    roles = WRITERS
+
+    def post(self, request):
+        return Response(describe_batch(batches().get(id=work.inbox(self.actor).id)))
 
 
 class OneBatch(DocumentsView):
@@ -320,22 +340,35 @@ class OneDocument(RecordsView):
     roles = WRITERS | READERS | {API}
 
     def get(self, request, document_id):
-        document = full(Document.objects.filter(id=document_id)).select_related("batch").first()
+        document = full(Document.objects.filter(id=document_id)).select_related("batch", "subject").first()
         if document is None:
             raise work.missing()
         if not self.actor.key:
             tokens = VerificationToken.objects.filter(record__document=document, revoked_at=None)
-            template = document.batch.template_id
             return Response({
                 "document": describe(document),
-                "template_id": str(template) if template else None,
+                "template_id": str(document.template_id) if document.template_id else None,
+                "filing": self.filing(document),
                 "tokens": [{"id": str(t.id), "path": f"/verify/#{t.token}", "shown": t.shown} for t in tokens],
             })  # fmt: skip
+        return Response(self.for_a_client_system(document))
+
+    def filing(self, document) -> dict | None:
+        """Whose it is, or whose it may be. Only for approved documents of organisations."""
+        record = getattr(document, "record", None)
+        if record is None or record.status != ExtractionRecord.Status.APPROVED or work.personal():
+            return None
+        body = describe_filing(document)
+        if filing.sees_payments(self.actor):
+            body["payment"] = filing.payment_of(record)
+        return body
+
+    def for_a_client_system(self, document) -> dict:
         record = getattr(document, "record", None)
         body = {"id": str(document.id), "status": record.status if record else "reading"}
         if record and record.status == ExtractionRecord.Status.APPROVED:  # I8
             body["record"] = work.describe_approved(record)
-        return Response(body)
+        return body
 
 
 class OpenDocument(DocumentsView):
@@ -352,13 +385,28 @@ class OpenDocument(DocumentsView):
         return Response({"document": describe(full(Document.objects.filter(id=document_id)).get())})
 
 
+def is_text(document) -> bool:
+    record = getattr(document, "record", None)
+    return record is not None and record.template_version is None
+
+
+class DocumentType(DocumentsView):
+    """What the paper is, when the suggestion was wrong or there was none."""
+
+    roles = WRITERS
+
+    def post(self, request, document_id):
+        work.set_type(self.actor, document_id, str(request.data.get("type", "")))
+        return Response({"document": describe(full(Document.objects.filter(id=document_id)).get())})
+
+
 class ExportDocument(DocumentsView):
     roles = WRITERS | READERS
 
     def get(self, request, document_id):
-        document = Document.objects.select_related("batch").filter(id=document_id).first()
+        document = Document.objects.select_related("batch", "record").filter(id=document_id).first()
         kind = request.query_params.get("as_file", "docx")
-        if document is None or kind not in exports.DOCUMENT or document.batch.mode != Batch.Mode.CONVERT:
+        if document is None or kind not in exports.DOCUMENT or not is_text(document):
             raise work.missing()
         make, content_type = exports.DOCUMENT[kind]
         content = make(document)
@@ -384,19 +432,116 @@ class Archive(RecordsView):
         if ref := ask.get("external_ref"):
             rows = rows.filter(document__external_ref=ref)
         if re.fullmatch(UUID, ask.get("template_id", "")):
-            rows = rows.filter(document__batch__template=ask["template_id"])
-        rows = rows.select_related("document__batch__template").prefetch_related("fields").order_by("-id")
+            rows = rows.filter(document__template=ask["template_id"])
+        rows = rows.select_related("document__batch", "document__template").prefetch_related("fields").order_by("-id")
         return Response(page(request, rows, self.describe, "records"))
 
     def describe(self, record: ExtractionRecord) -> dict:
         body = work.describe_approved(record)
         if self.actor.key:
             return body
-        batch = record.document.batch
-        shown = [{"label": v.label, "value": v.value[:120]} for v in record.fields.all() if v.type != "items"]
-        return {"document_id": str(record.document_id), "number": record.document.number, "batch": batch.name,
-                "template": batch.template and batch.template.name, "external_ref": body["external_ref"],
-                "approved_at": body["approved_at"], "values": shown[:4]}  # fmt: skip
+        return describe_found(record)
+
+
+def describe_found(record: ExtractionRecord) -> dict:
+    """One approved record in a list."""
+    document = record.document
+    shown = [{"label": v.label, "value": v.value[:120]} for v in record.fields.all() if v.type != "items"]
+    return {"document_id": str(document.id), "number": document.number, "batch": document.batch.name,
+            "template": document.template and document.template.name, "external_ref": document.external_ref,
+            "approved_at": record.decided_at, "values": shown[:4]}  # fmt: skip
+
+
+# --------------------------------------------------------------------- files
+
+
+def approved_records(**where):
+    rows = ExtractionRecord.objects.filter(status=ExtractionRecord.Status.APPROVED, **where)
+    return rows.select_related("document__batch", "document__template", "document__subject").prefetch_related("fields")
+
+
+def describe_filing(document) -> dict:
+    subject = document.subject
+    body = {"state": document.filing or "waiting", "subject": subject and {"id": str(subject.id), "name": subject.name}}
+    if document.filing == Document.Filing.WAITING:
+        _, name, numbers = filing.about(document.record)
+        body["name"] = name
+        body["found"] = [
+            {"id": str(f.subject.id), "name": f.subject.name, "by": filing.NUMBERS.get(f.by, "الاسم")}
+            for f in filing.matches(name, numbers)[:5]
+        ]
+    return body
+
+
+class FilesView(DocumentsView):
+    """The files of an organisation's people. One person's own account has none."""
+
+    roles = {"GET": WRITERS | READERS, "POST": WRITERS}
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if work.personal():
+            raise work.missing()
+
+
+class Subjects(FilesView):
+    def get(self, request):
+        rows = Subject.objects.annotate(total=Count("documents")).filter(total__gt=0)
+        for word in filing.name_key(request.query_params.get("q", "")).split()[:6]:
+            keys = {filing.number_key(kind, word) for kind in filing.NUMBERS} - {""}
+            named = Q(name_key__contains=word)
+            numbered = Identifier.objects.filter(document__subject=OuterRef("id"), value__in=keys)
+            rows = rows.filter(named | Q(Exists(numbered)))
+        rows = rows.prefetch_related("documents__template", "documents__identifiers").order_by("name_key", "id")
+        body = page(request, rows, self.describe, "subjects", key=("name_key", "id"), down=False)
+        if not request.query_params.get("cursor"):
+            decided = Q(record__status=ExtractionRecord.Status.APPROVED, filing=Document.Filing.WAITING)
+            body |= Document.objects.aggregate(
+                waiting=Count("id", filter=decided),
+                to_review=Count("id", filter=Q(record__status=ExtractionRecord.Status.NEEDS_REVIEW)),
+            )
+        return Response(body)
+
+    def describe(self, subject) -> dict:
+        documents, numbers = subject.documents.all(), {}
+        for i in (i for d in documents for i in d.identifiers.all()):
+            numbers.setdefault(i.kind, i.value)
+        return {"id": str(subject.id), "name": subject.name, "documents": len(documents),
+                "types": sorted({d.template.name if d.template else "نص" for d in documents}),
+                "numbers": [{"label": label, "value": numbers[k]} for k, label in filing.NUMBERS.items()
+                            if k in numbers]}  # fmt: skip
+
+
+class OneSubject(FilesView):
+    def get(self, request, subject_id):
+        subject = Subject.objects.filter(id=subject_id).first()
+        if subject is None:
+            raise work.missing()
+        rows = approved_records(document__subject=subject).order_by("decided_at", "id")[:200]
+        body = Subjects.describe(self, subject) | {"records": [describe_found(r) for r in rows]}
+        if filing.sees_payments(self.actor):
+            body["payments"] = filing.payments_of(subject)
+        return Response(body)
+
+    def post(self, request, subject_id):
+        subject = filing.rename(self.actor, subject_id, str(request.data.get("name", "")))
+        return Response({"id": str(subject.id), "name": subject.name})
+
+
+class Waiting(FilesView):
+    """Approved documents that belong to no file yet, each with the files it may belong to."""
+
+    def get(self, request):
+        rows = approved_records(document__filing=Document.Filing.WAITING).order_by("-id")
+        return Response(page(request, rows, lambda r: describe_found(r) | describe_filing(r.document), "records"))
+
+
+class FileIt(FilesView):
+    def post(self, request, document_id):
+        ask = request.data
+        document = filing.by_hand(self.actor, document_id, subject_id=work.as_uuid(str(ask.get("subject_id") or "")),
+                                  name=str(ask.get("name") or ""), none=ask.get("none") is True)  # fmt: skip
+        return Response(describe_filing(document))
 
 
 class Reference(RecordsView):

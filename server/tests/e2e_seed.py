@@ -47,6 +47,8 @@ organisation(
         ("huda", "هدى", Role.REVIEWER),
     ],
 )
+# Its papers are filed by person, so nothing else is approved here.
+organisation("كلية الأرشيف", [("layla", "ليلى", Role.ADMIN)])
 organisation("مؤسسة أخرى", [("omar", "عمر", Role.ADMIN), ("ali", "علي", Role.ADMIN)])
 
 # Payments and documents are tested here, so that their rows do not mix with the notes above.

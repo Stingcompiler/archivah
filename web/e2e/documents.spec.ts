@@ -190,13 +190,17 @@ test("قالب من الصفر، والأرشيف، ورمز تحقق يتوقف
   await field(admin, "field_1").getByLabel(/الاسم/).fill(name);
   await expect(field(admin, "field_2").getByLabel(/البرنامج/)).toHaveValue("المحاسبة");
   // The approval is held on its way, so the search comes first and finds nothing yet.
-  await admin.route("**/sync/push", async (route) => { await new Promise((ok) => setTimeout(ok, 3000)); await route.continue(); });
+  let release = () => {};
+  const held = new Promise<void>((ok) => { release = ok; });
+  await admin.route("**/sync/push", async (route) => { await held; await route.continue(); });
   await admin.getByRole("button", { name: "اعتماد", exact: true }).click();
 
   await admin.getByRole("link", { name: "الأرشيف" }).click();
-  await admin.getByLabel(/^بحث/).fill(name);
+  await admin.getByRole("button", { name: "كل السجلات" }).click();
+  await admin.getByLabel("بحث بأي كلمة أو رقم في السجل").fill(name);
   await admin.getByRole("button", { name: "بحث" }).click();
   await expect(admin.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
+  release();
   await admin.getByRole("table", { name: "السجلات" }).getByRole("link").click();
   await admin.getByRole("group", { name: "ما يظهر في الصفحة" }).getByLabel("الاسم").check();
   await admin.getByRole("button", { name: "إنشاء رمز" }).click();

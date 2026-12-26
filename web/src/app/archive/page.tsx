@@ -1,55 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { AddUnsorted } from "@/components/AddUnsorted";
 import { AppShell } from "@/components/AppShell";
-import { Button, DataTable, EmptyState, Input, More, PageTitle, Problem, Select, Skeleton } from "@/components/ui";
+import { RecordList, valuesOf } from "@/components/RecordList";
+import { Banner, Button, ButtonLink, Card, DataTable, EmptyState, FilterChips, Input, More, PageTitle, Problem, Select, Skeleton } from "@/components/ui";
+import { WhoseFile } from "@/components/WhoseFile";
 import type { Template } from "@/lib/batches";
-import { useOutbox } from "@/lib/hooks";
+import { useArrived, useParam, useSession } from "@/lib/hooks";
 import { usePages, useRemote } from "@/lib/remote";
-import { dateTime } from "@/lib/text";
+import { countItems } from "@/lib/text";
+import type { Filing, FoundRecord, Subject } from "@/lib/types";
 
-interface Found { document_id: string; number: number; batch: string; template: string | null; external_ref: string; approved_at: string;
-                  values: { label: string; value: string }[] }
-
-/** Approved records, by any word in them. */
-function Archive() {
-  const [typed, setTyped] = useState("");
-  const [q, setQ] = useState("");
-  const [template, setTemplate] = useState("");
-  const templates = useRemote<{ templates: Template[] }>("/templates", true).data?.templates ?? [];
-  const page = usePages<Found>(`/records?${new URLSearchParams({ ...(q && { q }), ...(template && { template_id: template }) })}`, "records");
-  // What was approved a moment ago may still be on its way. It is looked for again once it has arrived.
-  const waiting = useOutbox()?.length;
-  const before = useRef(waiting);
-  const { reload } = page;
+/** What was approved a moment ago may still be on its way. The list is asked for again once the server has it,
+ *  also when that happened just after this screen asked. */
+function useArrival(reload: () => Promise<void>) {
+  const arrived = useArrived();
+  const asked = useRef(Date.now());
   useEffect(() => {
-    if (waiting === 0 && before.current) void reload();
-    before.current = waiting;
-  }, [waiting, reload]);
-  const values = (r: Found) => r.values.filter((v) => v.value).map((v) => `${v.label}: ${v.value}`).join(" · ");
+    if (!arrived || arrived < asked.current) return;
+    asked.current = Date.now();
+    void reload();
+  }, [arrived, reload]);
+}
+
+function Search({ label, onSearch, children }: { label: string; onSearch: (q: string) => void; children?: ReactNode }) {
+  const [typed, setTyped] = useState("");
+  return (
+    <form className="flex flex-col gap-3 md:flex-row md:items-end" onSubmit={(e) => { e.preventDefault(); onSearch(typed.trim()); }}>
+      <Input label={label} type="search" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) onSearch(""); }} />
+      {children}
+      <Button type="submit" kind="secondary">بحث</Button>
+    </form>
+  );
+}
+
+/** One file for each person, by name. */
+function Files() {
+  const [q, setQ] = useState("");
+  const page = usePages<Subject>(`/subjects?${new URLSearchParams(q && { q })}`, "subjects");
+  useArrival(page.reload);
+  const number = (s: Subject) => s.numbers[0] && <>{s.numbers[0].label}: <bdi dir="ltr">{s.numbers[0].value}</bdi></>;
   return (
     <>
-      <PageTitle>أرشيف المستندات</PageTitle>
-      <form className="flex flex-col gap-3 md:flex-row md:items-end" onSubmit={(e) => { e.preventDefault(); setQ(typed.trim()); }}>
-        <Input label="بحث بأي كلمة أو رقم في السجل" type="search" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) setQ(""); }} />
-        {templates.length > 1 && (
-          <Select label="النوع" value={template} onChange={(e) => setTemplate(e.target.value)}>
-            <option value="">كل الأنواع</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </Select>)}
-        <Button type="submit" kind="secondary">بحث</Button>
-      </form>
+      <Search label="بحث باسم صاحب الملف أو رقمه" onSearch={setQ} />
       <Problem>{page.error}</Problem>
       {!page.rows ? page.busy && <Skeleton /> : !page.rows.length ? (
-        <EmptyState>{q || template ? "لا سجل معتمد بهذا البحث." : "لا سجلات معتمدة بعد. ما تعتمده يظهر هنا."}</EmptyState>
+        <EmptyState>{q ? "لا ملف بهذا البحث." : "لا ملفات بعد. حين تعتمد مستنداً فيه اسم صاحبه، يُفتح له ملف هنا، وتجتمع فيه مستنداته التالية."}</EmptyState>
       ) : (
-        <DataTable label="السجلات" rows={page.rows} id={(r) => r.document_id} href={(r) => `/documents/review/?id=${r.document_id}`}
-          heads={["السجل", "النوع", "الدفعة", "رقمه في نظامكم", "اعتُمد"]}
-          cells={(r) => [values(r) || `مستند رقم ${r.number}`, r.template ?? "نص", r.batch, <bdi key="x" dir="ltr">{r.external_ref}</bdi>, dateTime(r.approved_at)]}
-          card={(r) => (
+        <DataTable label="الملفات" rows={page.rows} id={(s) => s.id} href={(s) => `/archive/file/?id=${s.id}`}
+          heads={["صاحب الملف", "رقمه", "فيه", "المستندات"]}
+          cells={(s) => [s.name, number(s) ?? "", s.types.join("، "), s.documents]}
+          card={(s) => (
             <>
-              <span className="break-words font-medium">{values(r) || `مستند رقم ${r.number}`}</span>
-              <span className="text-small">{r.template ?? "نص"} · {r.batch}</span>
-              <span className="text-small text-ink-muted">{dateTime(r.approved_at)}</span>
+              <span className="break-words font-medium">{s.name}</span>
+              {number(s) && <span className="text-small">{number(s)}</span>}
+              <span className="text-small text-ink-muted">{s.types.join("، ")} · المستندات: {s.documents}</span>
             </>
           )} />
       )}
@@ -58,6 +65,79 @@ function Archive() {
   );
 }
 
+/** Approved, and the platform is not sure whose they are. */
+function WaitingList({ can_write, onDone }: { can_write: boolean; onDone: () => void }) {
+  const page = usePages<FoundRecord & Filing>("/waiting", "records");
+  useArrival(page.reload);
+  return (
+    <>
+      <p>مستندات معتمدة لم تتأكد المنصة من صاحبها. تشابه الاسم وحده لا يكفي، فالقرار لك.</p>
+      <Problem>{page.error}</Problem>
+      {!page.rows ? page.busy && <Skeleton /> : !page.rows.length && <EmptyState>كل مستند معتمد في ملف صاحبه.</EmptyState>}
+      {page.rows?.map((r) => (
+        <Card key={r.document_id} title={r.template ?? "نص"} action={<ButtonLink kind="text" href={`/documents/review/?id=${r.document_id}`}>افتح المستند</ButtonLink>}>
+          <p className="break-words">{valuesOf(r)}</p>
+          <WhoseFile document_id={r.document_id} filing={r} can_write={can_write} onDone={() => { void page.reload(); onDone(); }} />
+        </Card>
+      ))}
+      <More next={page.next} busy={page.loadingMore} onMore={() => void page.loadMore()} />
+    </>
+  );
+}
+
+/** Approved records, by any word in them. */
+function Records() {
+  const [q, setQ] = useState("");
+  const [template, setTemplate] = useState("");
+  const templates = useRemote<{ templates: Template[] }>("/templates", true).data?.templates ?? [];
+  const page = usePages<FoundRecord>(`/records?${new URLSearchParams({ ...(q && { q }), ...(template && { template_id: template }) })}`, "records");
+  useArrival(page.reload);
+  return (
+    <>
+      <Search label="بحث بأي كلمة أو رقم في السجل" onSearch={setQ}>
+        {templates.length > 1 && (
+          <Select label="النوع" value={template} onChange={(e) => setTemplate(e.target.value)}>
+            <option value="">كل الأنواع</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>)}
+      </Search>
+      <Problem>{page.error}</Problem>
+      {!page.rows ? page.busy && <Skeleton /> : !page.rows.length
+        ? <EmptyState>{q || template ? "لا سجل معتمد بهذا البحث." : "لا سجلات معتمدة بعد. ما تعتمده يظهر هنا."}</EmptyState>
+        : <RecordList label="السجلات" rows={page.rows} />}
+      <More next={page.next} busy={page.loadingMore} onMore={() => void page.loadMore()} />
+    </>
+  );
+}
+
+const LISTS = ["files", "waiting", "records"] as const;
+
+function Archive() {
+  const session = useSession();
+  const router = useRouter();
+  const asked = useParam("list");
+  const counts = useRemote<{ waiting: number; to_review: number }>(session?.tenant.kind === "organisation" ? "/subjects" : null);
+  useArrival(counts.reload);
+  const now = counts.data;
+  if (!session) return null;
+  const files = session.tenant.kind === "organisation"; // one person's own papers are all theirs
+  const list = files ? LISTS.find((l) => l === asked) ?? "files" : "records";
+  return (
+    <>
+      <PageTitle>أرشيف المستندات</PageTitle>
+      {session.can_write && <AddUnsorted />}
+      {Boolean(now?.to_review) && (
+        <Banner action={<ButtonLink kind="secondary" href="/documents/">إلى المراجعة</ButtonLink>}>
+          {countItems(now!.to_review)} بانتظار المراجعة. لا يدخل الأرشيف مستند قبل اعتماده.</Banner>)}
+      {files && (
+        <FilterChips label="عرض الأرشيف" value={list} onChange={(l) => router.replace(l === "files" ? "/archive/" : `/archive/?list=${l}`)}
+          options={[{ value: "files", label: "ملفات الأشخاص" }, { value: "waiting", label: "بلا ملف", count: now?.waiting },
+                    { value: "records", label: "كل السجلات" }]} />)}
+      {list === "files" ? <Files /> : list === "waiting"
+        ? <WaitingList can_write={session.can_write} onDone={() => void counts.reload()} /> : <Records />}
+    </>
+  );
+}
+
 export default function Page() {
-  return <AppShell><Archive /></AppShell>;
+  return <Suspense><AppShell><Archive /></AppShell></Suspense>;
 }

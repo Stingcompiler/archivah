@@ -22,9 +22,13 @@ export function useRemote<T>(path: string | null, keep = false): Remote<T> {
   const wanted = useRef(path);
   wanted.current = path;
 
+  const asked = useRef(0);
+
   const load = useCallback(async () => {
     if (!path) return;
-    const show = (next: Omit<typeof state, "path">) => { if (wanted.current === path) setState({ path, ...next }); };
+    const turn = ++asked.current; // an older answer never covers a newer one
+    const current = () => wanted.current === path && asked.current === turn;
+    const show = (next: Omit<typeof state, "path">) => { if (current()) setState({ path, ...next }); };
     try {
       const device = keep ? await deviceNow() : undefined;
       const data = await api<T>(path);
@@ -34,7 +38,7 @@ export function useRemote<T>(path: string | null, keep = false): Remote<T> {
       const kept = keep && why instanceof Unreachable ? await db.lists.get(path) : undefined;
       if (kept) return show({ data: kept.data as T, from: kept.at, missing: false, busy: false });
       const missing = why instanceof ApiError && why.status === 404;
-      setState((now) => (wanted.current !== path ? now
+      setState((now) => (!current() ? now
         : { path, data: now.path === path && !missing ? now.data : undefined, missing, busy: false,
             error: reasonOf(why, "هذه الشاشة تحتاج اتصالاً. ستُفتح وحدها عند عودة الشبكة.") }));
     }
@@ -48,8 +52,8 @@ export function useRemote<T>(path: string | null, keep = false): Remote<T> {
     return () => { removeEventListener("online", load); document.removeEventListener("visibilitychange", visible); };
   }, [load]);
 
-  const current = state.path === path ? state : { missing: false, busy: true, data: undefined, from: undefined, error: undefined };
-  return { ...current, data: current.data, reload: load };
+  const shown = state.path === path ? state : { missing: false, busy: true, data: undefined, from: undefined, error: undefined };
+  return { ...shown, data: shown.data, reload: load };
 }
 
 /** One button's request: busy while it runs, and its error in words. */

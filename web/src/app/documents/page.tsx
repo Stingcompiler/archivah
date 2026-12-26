@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { AddUnsorted } from "@/components/AddUnsorted";
 import { AppShell } from "@/components/AppShell";
 import { Button, ButtonLink, DataTable, Dialog, EmptyState, Input, More, OfflineNotice, PageTitle, Problem, Select, Skeleton,
          StatusTag } from "@/components/ui";
 import { api } from "@/lib/api";
-import type { Batch, Template } from "@/lib/batches";
+import { type Batch, type Template, typeOf } from "@/lib/batches";
 import { useOnline, useSession } from "@/lib/hooks";
 import { useAction, usePages, useRemote } from "@/lib/remote";
 import { dateTime } from "@/lib/text";
@@ -25,21 +26,23 @@ function NewBatch({ onClose }: { onClose: () => void }) {
   const [template, setTemplate] = useState("");
   const [key] = useState(uuid7); // pressing twice makes one batch
   const act = useAction();
-  const chosen = template || data?.templates[0]?.id || "convert";
+  const chosen = template || data?.templates[0]?.id || "mixed";
   return (
     <Dialog title="دفعة جديدة" onClose={onClose}>
       <form className="flex flex-col gap-4" onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
           const made = await api<Batch>("/batches", { method: "POST", key, body: {
-            name: name.trim(), ...(chosen === "convert" ? { mode: "convert" } : { mode: "extract", template_id: chosen }) } });
+            name: name.trim(), ...(chosen === "convert" || chosen === "mixed" ? { mode: chosen } : { mode: "extract", template_id: chosen }) } });
           router.push(`/documents/batch/?id=${made.id}`);
         });
       }}>
         <Input label="اسم الدفعة" required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} hint="مثل: استمارات سبتمبر" />
         <Select label="نوع المستندات" value={chosen} onChange={(e) => setTemplate(e.target.value)}
-          hint={chosen === "convert" ? "يُحوّل المستند إلى نص تراجعه صفحة بصفحة، ثم يُنزّل Word أو PDF." : "تُستخرج حقول القالب من كل مستند."}>
+          hint={chosen === "convert" ? "يُحوّل المستند إلى نص تراجعه صفحة بصفحة، ثم يُنزّل Word أو PDF."
+            : chosen === "mixed" ? "يُقترح نوع كل مستند من كلماته، وتصححه إن أخطأ." : "تُستخرج حقول القالب من كل مستند."}>
           {data?.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          <option value="mixed">أنواع مختلفة، تُقترح لكل مستند</option>
           <option value="convert">تحويل إلى نص، بلا قالب</option>
         </Select>
         {data && !data.templates.length && admin && <ButtonLink kind="text" href="/templates/">أضف قالباً لاستخراج الحقول</ButtonLink>}
@@ -60,19 +63,20 @@ function Documents() {
   if (!session) return null;
   return (
     <>
-      <PageTitle action={session.can_write && <Button disabled={!online} onClick={() => setAdding(true)}>دفعة جديدة</Button>}>المستندات</PageTitle>
+      <PageTitle action={session.can_write && <Button kind="secondary" disabled={!online} onClick={() => setAdding(true)}>دفعة جديدة</Button>}>المستندات</PageTitle>
       {page.from && <OfflineNotice>بلا اتصال. يمكنك التصوير في دفعة مفتوحة، ومراجعة ما نزّلته منها. إنشاء دفعة يحتاج اتصالاً.</OfflineNotice>}
+      {session.can_write && <AddUnsorted />}
       <Problem>{page.error}</Problem>
       {!page.rows ? page.busy && <Skeleton /> : !page.rows.length ? (
-        <EmptyState>لا دفعات بعد. الدفعة مجموعة مستندات من نوع واحد، تصوّرها ثم تراجعها ثم تصدّرها.</EmptyState>
+        <EmptyState>لا دفعات بعد. ما تضيفه اليوم يجتمع في دفعة واحدة تراجعها. وللمستندات الكثيرة من نوع واحد أنشئ دفعة باسمها.</EmptyState>
       ) : (
         <DataTable label="الدفعات" rows={page.rows} id={(b) => b.id} href={(b) => `/documents/batch/?id=${b.id}`}
           heads={["الدفعة", "النوع", "المستندات", "أُنجز", "أُنشئت", "الحالة"]}
-          cells={(b) => [b.name, b.template?.name ?? "تحويل إلى نص", b.documents_total, done(b), dateTime(b.created_at), <Tag key="t" b={b} />]}
+          cells={(b) => [b.name, typeOf(b), b.documents_total, done(b), dateTime(b.created_at), <Tag key="t" b={b} />]}
           card={(b) => (
             <>
               <span className="flex items-start justify-between gap-3"><span className="min-w-0 break-words font-medium">{b.name}</span><Tag b={b} /></span>
-              <span>{b.template?.name ?? "تحويل إلى نص"} · أُنجز {done(b)} من {b.documents_total}</span>
+              <span>{typeOf(b)} · أُنجز {done(b)} من {b.documents_total}</span>
               <span className="text-small text-ink-muted">{dateTime(b.created_at)}</span>
             </>
           )} />

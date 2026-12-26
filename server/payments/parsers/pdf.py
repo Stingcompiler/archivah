@@ -39,7 +39,7 @@ def clean(text: str | None) -> str:
     return re.sub(r"[^\S\n]+", " ", text).strip()
 
 
-def _fold(text: str) -> str:
+def fold(text: str) -> str:
     text = clean(text).casefold()
     text = re.sub(r"[\u064b-\u065f\u0640]", "", text)
     text = text.translate(str.maketrans("أإآىة", "ااايه"))
@@ -54,7 +54,7 @@ def keyword_forms(text: str) -> tuple[str, str]:
     because reversing would also reverse the digits.
     """
     text = text or ""
-    return _fold(text), _fold("\n".join(line[::-1] for line in text.split("\n")))
+    return fold(text), fold("\n".join(line[::-1] for line in text.split("\n")))
 
 
 _ARABIC = r"\u0621-\u064a\u0671-\u06d3"

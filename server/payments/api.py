@@ -468,7 +468,7 @@ class ImportPayers(PaymentsView):
             rows = table.rows_of(files.read(file))
         except table.BadTable as why:
             raise ApiError("bad_table", str(why)) from why
-        plain = lambda t: pdf._fold(t)  # noqa: E731
+        plain = lambda t: pdf.fold(t)  # noqa: E731
         words = {role: {plain(w) for w in names} for role, names in PAYER_WORDS.items()}
         for start, row in enumerate(rows[:20]):  # noqa: B007
             at = {role: i for role, names in words.items() for i, c in enumerate(row) if plain(c) in names}

@@ -52,12 +52,18 @@ def plain_number(value: Decimal) -> str:
     return format(value.normalize(), "f") if value % 1 else str(int(value))
 
 
+# Written beside an amount on most receipts and invoices. The value is the number.
+CURRENCY = re.compile(
+    r"\s*(?:SDG|USD|SAR|AED|EGP|ج\s?\.?\s?س\.?|جنيه(?:اً|ا)?(?:\s+سوداني(?:اً|ا)?)?|دولار|ريال|درهم)\s*", re.I
+)
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")  # a PDF marks a word cut at the line end with one
 
 
 def normal(kind: str, text: str) -> str:
     """The stored form of a value a person typed or an engine read. What does not fit its type is kept as it is."""
     text = CONTROL.sub("", text).strip()[:MAX_VALUE]
+    if kind == T.NUMBER and number(text) is None and number(bare := CURRENCY.sub("", text)) is not None:
+        text = bare
     if kind == T.NUMBER and (found := number(text)) is not None:
         # A form number keeps its leading zeros.
         digits = latin_digits(text)

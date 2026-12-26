@@ -6,16 +6,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { CopyText } from "@/components/CopyText";
 import { DocumentViewer, type Frame } from "@/components/DocumentViewer";
 import { useObjectUrl } from "@/components/Picture";
 import { ReviewField } from "@/components/ReviewField";
 import { SyncBar } from "@/components/SyncBar";
-import { Button, Checkbox, Confirm, Input, OfflineNotice, Problem, Skeleton, StatusTag, Textarea } from "@/components/ui";
-import { decides } from "@/lib/access";
-import { api, download, reasonOf } from "@/lib/api";
-import { type Batch, heldElsewhere, heldHere, keepUnsaved, localPages, nextToReview, putDoc, type Template, templatePath, type Unsaved,
-         unsavedOf } from "@/lib/batches";
+import { Button, Confirm, OfflineNotice, Problem, Select, Skeleton, StatusTag, Textarea } from "@/components/ui";
+import { api, reasonOf } from "@/lib/api";
+import { type Batch, heldElsewhere, heldHere, keepUnsaved, localPages, nextToReview, putDoc, type ReadyType, type Template, templateOf,
+         templatePath, type Unsaved, unsavedOf } from "@/lib/batches";
 import { db, type Doc, type DocField, type SessionInfo } from "@/lib/db";
 import { flagsFor } from "@/lib/fields";
 import { useConflicts, useDocs, useLive, useOnline, useOutbox, useParam, useSession } from "@/lib/hooks";
@@ -23,8 +21,8 @@ import { docStatus } from "@/lib/labels";
 import { useAction, useRemote } from "@/lib/remote";
 import { reviewDocument, type Typed } from "@/lib/sync";
 
-// Only who makes a verification code needs it.
-const QrPicture = dynamic(() => import("@/components/QrPicture"), { ssr: false });
+// What comes after approving is a screen of its own weight. Reviewing does not wait for it.
+const AfterApproval = dynamic(() => import("@/components/AfterApproval"), { ssr: false });
 
 /** The page from this device when it is here, and from the server when it is not. */
 function PagePicture({ file, local, number, frames, active }:
@@ -46,68 +44,6 @@ function PagePicture({ file, local, number, frames, active }:
   if (src) return <DocumentViewer src={src} alt={`صورة الصفحة ${number}`} frames={frames} active={active} />;
   return <div className="flex h-full items-center justify-center rounded-md bg-neutral-bg p-4 text-center text-neutral" role="status">
     {error ?? (file ? "جارٍ تحميل الصورة." : "الصورة قيد التجهيز.")}</div>;
-}
-
-/** After approval: link it to the client's own record, give it a code to check, download it, or delete it. */
-function AfterApproval({ doc, convert, session }: { doc: Doc; convert: boolean; session: SessionInfo }) {
-  const remote = useRemote<{ tokens: { id: string; path: string; shown: string[] }[] }>(`/documents/${doc.id}`);
-  const fields = doc.record!.fields.filter((f) => f.type !== "items");
-  const [shown, setShown] = useState<string[]>([]);
-  const [reference, setReference] = useState(doc.external_ref);
-  const [saved, setSaved] = useState(false);
-  const act = useAction();
-  const kinds = [["docx", "Word"], ["pdf", "PDF"], ["md", "Markdown"]] as const;
-  if (convert)
-    return (
-      <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-        <h2 className="text-heading font-bold">تنزيل النص</h2>
-        <div className="grid grid-cols-3 gap-2">
-          {kinds.map(([kind, name]) => <Button key={kind} kind="secondary" disabled={act.busy}
-            onClick={() => void act.run(() => download(`/documents/${doc.id}/export?as_file=${kind}`, `document-${doc.number}.${kind}`))}>{name}</Button>)}
-        </div>
-        <Problem>{act.error}</Problem>
-      </section>
-    );
-  return (
-    <>
-      {session.tenant.kind === "organisation" && session.can_write && (
-        <form className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4" onSubmit={(e) => {
-          e.preventDefault();
-          void act.run(async () => { await api(`/records/${doc.record!.id}/reference`, { method: "POST", body: { external_ref: reference } }); setSaved(true); });
-        }}>
-          <Input label="رقمه في نظامكم" dir="ltr" maxLength={120} value={reference} onChange={(e) => { setReference(e.target.value); setSaved(false); }}
-            hint={saved ? "حُفظ." : "يربط هذا السجل بسجلكم، ويُبحث به."} />
-          <Button type="submit" kind="secondary" disabled={act.busy}>حفظ الرقم</Button>
-        </form>
-      )}
-      {session.tenant.kind === "organisation" && decides(session) && (
-        <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
-          <h2 className="text-heading font-bold">رمز التحقق</h2>
-          <p className="text-small text-ink-muted">صفحة عامة تعرض ما تختاره فقط، لمن معه الرابط. إلغاء الرمز يوقفها فوراً.</p>
-          {remote.data?.tokens.map((t) => (
-            <div key={t.id} className="flex flex-col gap-2">
-              <CopyText label="رابط التحقق" text={location.origin + t.path}
-                hint={`يعرض: ${fields.filter((f) => t.shown.includes(f.key)).map((f) => f.label).join("، ")}`} />
-              <QrPicture text={location.origin + t.path} name={`verify-${doc.number}`} />
-              <Button kind="danger" disabled={act.busy} onClick={() => void act.run(async () => {
-                await api(`/tokens/${t.id}/revoke`, { method: "POST" }); await remote.reload(); })}>إلغاء الرمز</Button>
-            </div>
-          ))}
-          <fieldset><legend className="text-small font-medium">ما يظهر في الصفحة</legend>
-            {fields.filter((f) => f.value).map((f) => (
-              <Checkbox key={f.key} checked={shown.includes(f.key)}
-                onChange={(e) => setShown(e.target.checked ? [...shown, f.key] : shown.filter((k) => k !== f.key))}>{f.label}</Checkbox>))}
-          </fieldset>
-          <Button kind="secondary" disabled={!shown.length || act.busy} onClick={() => void act.run(async () => {
-            await api(`/records/${doc.record!.id}/tokens`, { method: "POST", body: { shown } });
-            setShown([]);
-            await remote.reload();
-          })}>إنشاء رمز</Button>
-        </section>
-      )}
-      <Problem>{act.error}</Problem>
-    </>
-  );
 }
 
 function Purge({ doc }: { doc: Doc }) {
@@ -140,8 +76,9 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
   const docs = useDocs(doc.batch_id);
   const conflicts = useConflicts()?.filter((c) => c.entity_id === doc.id) ?? [];
   const batch = useRemote<{ batch: Batch }>(`/batches/${doc.batch_id}`, true).data?.batch;
-  const rules = useRemote<Template>(batch?.template && doc.record?.template_version
-    ? templatePath(batch.template.id, doc.record.template_version) : null, true).data;
+  const template = templateOf(doc, batch);
+  const rules = useRemote<Template>(template && doc.record?.template_version
+    ? templatePath(template.id, doc.record.template_version) : null, true).data;
   const local = useLive(() => (doc.number ? Promise.resolve([]) : localPages(doc.id)), [doc.id, doc.number]);
   const fields = doc.record?.fields ?? [];
   const [typed, setTyped] = useState<Typed>(before.typed);
@@ -182,11 +119,25 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
     broken[f.key] ?? (values[f.key] !== f.value || f.flag === "rule" || f.flag === "sum" ? "" : f.flag);
   const frames: Frame[] = fields.flatMap((f, i) => (f.box && f.page === page
     ? [{ number: i + 1, box: f.box, look: f.flag === "not_read" ? "neutral" : f.flag ? "warn" : "" } satisfies Frame] : []));
+  const mixed = batch?.mode === "mixed";
+  const types = useRemote<{ templates: Template[]; ready: ReadyType[] }>(mixed && open ? "/templates" : null, true).data;
+  const retype = useAction();
+  const setKind = (type: string) => void retype.run(async () => {
+    const { document } = await api<{ document: Doc }>(`/documents/${doc.id}/type`, { method: "POST", body: { type } });
+    // What was typed and not saved goes on in the same field of the new type.
+    setTyped((now) => Object.fromEntries(document.record!.fields.flatMap((f) =>
+      (now[f.key] ? [[f.key, { from: f.value, to: now[f.key]!.to }]] : []))));
+    setError(undefined);
+    setTried(false);
+    await putDoc(document, session.device_id);
+  });
   const shown = doc.pages.find((p) => p.number === page);
 
   async function decide(decision: "" | "approved" | "rejected") {
     if (deciding.current) return;
     setError(undefined);
+    if (decision === "approved" && !Object.values(values).some((v) => v.trim()))
+      return setError("السجل فارغ. اكتب ما في المستند، أو سطراً يصفه، ثم اعتمده.");
     if (decision === "approved" && Object.keys(broken).length && !note.trim()) {
       setTried(true);
       return setError("في السجل حقول تخالف قواعدها. صححها، أو اكتب سبب اعتمادها كما هي.");
@@ -229,6 +180,18 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
           {!doc.record && <OfflineNotice>{doc.number ? "الصفحات قيد القراءة. تظهر الحقول بعد قليل." : "المستند على الجهاز، ولم يُرفع بعد. تظهر حقوله بعد رفعه وقراءته."}</OfflineNotice>}
           {doc.pages.some((p) => p.problem) && doc.status === "needs_review" && (
             <p className="rounded-md bg-warn-bg p-3 text-warn">لم تُقرأ كل الصفحات آلياً. أدخل القيم من الصورة.</p>)}
+          {mixed && open && doc.record && (
+            <>
+              <Select label="نوع المستند" value={template?.id ?? "text"} disabled={!online || retype.busy || !types} onChange={(e) => setKind(e.target.value)}
+                hint={template ? "اقترحته المنصة أو اخترته. غيّره إن لم يكن صحيحاً." : "لم يُعرف نوعه. اختره لتظهر حقوله، أو اعتمده نصاً."}>
+                {template && !types?.templates.some((t) => t.id === template.id) && <option value={template.id}>{template.name}</option>}
+                {types?.templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                {types?.ready.filter((t) => !t.used).map((t) => <option key={t.key} value={`ready:${t.key}`}>{t.name}</option>)}
+                <option value="text">نص، بلا حقول</option>
+              </Select>
+              <Problem>{retype.error}</Problem>
+            </>
+          )}
           <ol className="flex flex-col gap-3">
             {fields.map((f, i) => (
               <ReviewField key={f.key} field={f} number={i + 1} rules={rules?.fields.find((t) => t.key === f.key)?.rules} disabled={!open}
@@ -240,7 +203,7 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
           {open && (tried || note) && (
             <Textarea label="سبب الاعتماد كما هي" rows={2} maxLength={300} value={note} onChange={(e) => { touched.current = true; setNote(e.target.value); }} />)}
           {doc.record?.note && !open && <p>السبب: {doc.record.note}</p>}
-          {doc.status === "approved" && doc.record && online && <AfterApproval doc={doc} convert={batch?.mode === "convert"} session={session} />}
+          {doc.status === "approved" && doc.record && online && <AfterApproval doc={doc} convert={doc.record.template_version === null} session={session} />}
           {session.tenant.kind === "individual" && doc.number > 0 && online && <Purge doc={doc} />}
         </div>
       </main>

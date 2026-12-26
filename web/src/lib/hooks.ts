@@ -20,6 +20,8 @@ export function useLive<T>(query: () => Promise<T>, deps: DependencyList = []): 
 
 export const useSyncStatus = (): SyncStatus => useSyncExternalStore(onStatus, getStatus, getStatus);
 export const useOutbox = () => useLive<OutboxItem[]>(() => db.outbox.orderBy("order").toArray());
+/** When the server last took in something this device sent. */
+export const useArrived = () => useLive<number | undefined>(() => getMeta<number>("arrived"));
 export const useSession = () => useLive<SessionInfo | null>(async () => (await getMeta<SessionInfo>("session")) ?? null);
 export const useConflicts = () =>
   useLive<Conflict[]>(async () => {

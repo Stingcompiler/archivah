@@ -6,13 +6,13 @@ import { SyncTag } from "@/components/SyncTag";
 import { Button, ButtonLink, Card, Checkbox, Confirm, DataTable, EmptyState, FileButton, FilterChips, Input, OfflineNotice, PageTitle,
          Problem, Skeleton, StatusTag } from "@/components/ui";
 import { api, download } from "@/lib/api";
-import { type Batch, followBatch, heldElsewhere, heldHere, nextToReview, takeForOffline, tidyPictures } from "@/lib/batches";
-import { DeviceFull, keepCapture } from "@/lib/captures";
+import { addFiles, type Batch, followBatch, heldElsewhere, heldHere, nextToReview, takeForOffline, tidyPictures, typeOf } from "@/lib/batches";
+import { DeviceFull } from "@/lib/captures";
 import { db, type Doc, type SessionInfo } from "@/lib/db";
 import { useDocs, useLive, useOnline, useOutbox, useParam, useSession } from "@/lib/hooks";
 import { docStatus } from "@/lib/labels";
 import { useAction, useRemote } from "@/lib/remote";
-import { createDocument, runSync } from "@/lib/sync";
+import { runSync } from "@/lib/sync";
 
 const flagged = (d: Doc) => d.record?.fields.filter((f) => f.flag).length ?? 0;
 /** What names a document in a list: its first filled value. */
@@ -26,7 +26,7 @@ function AddFiles({ batch }: { batch: Batch }) {
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) await createDocument(batch.id, [await keepCapture(file, "document")], { split });
+      await addFiles(batch.id, files, split);
     } catch (why) {
       setError(why instanceof DeviceFull ? "امتلأت مساحة التطبيق على الجهاز. ارفع المنتظر أولاً." : "تعذّر حفظ الملف على الجهاز. أعد المحاولة.");
     } finally {
@@ -121,6 +121,8 @@ function OneBatch() {
   const open = batch.status === "open";
   const total = Math.max(batch.documents_total, docs?.length ?? 0);
   const done = count("approved") + count("rejected");
+  const mixed = batch.mode === "mixed";
+  const kindOf = (d: Doc) => (!d.record ? "" : d.template?.name ?? (d.status === "needs_review" ? "نوعه غير معروف" : "نص"));
   const Tag = ({ d }: { d: Doc }) => {
     const way = onTheWay.get(d.id);
     if (way) return <SyncTag state={way} />;
@@ -131,7 +133,7 @@ function OneBatch() {
   return (
     <>
       <PageTitle back="/documents/" action={next && <ButtonLink href={`/documents/review/?id=${next.id}`}>ابدأ المراجعة</ButtonLink>}>{batch.name}</PageTitle>
-      <p className="text-ink-muted">{batch.template?.name ?? "تحويل إلى نص"}{!open && " · مكتملة"}</p>
+      <p className="text-ink-muted">{typeOf(batch)}{!open && " · مكتملة"}</p>
       <label className="flex flex-col gap-1 text-small">أُنجز {done} من {total}، والباقي {total - done}<progress value={done} max={total || 1} /></label>
       <Problem>{error}</Problem>
       {!online && <OfflineNotice>بلا اتصال. يمكنك التصوير، ومراجعة السجلات المحجوزة لك على هذا الجهاز.</OfflineNotice>}
@@ -142,7 +144,7 @@ function OneBatch() {
           <Card title="النتيجة">
             <p>يخرج من المنصة المعتمد فقط: {batch.approved} سجل.</p>
             <div className="flex flex-col gap-2 md:flex-row md:flex-wrap">
-              {batch.mode === "extract" && (
+              {batch.mode !== "convert" && (
                 <>
                   <Button kind="secondary" busy={file.busy} disabled={!online || !batch.approved}
                     onClick={() => void file.run(() => download(`/batches/${id}/export?as_file=xlsx`, `${batch.name}.xlsx`))}>تنزيل Excel</Button>
@@ -163,12 +165,13 @@ function OneBatch() {
         { value: "rejected", label: "مرفوض", count: count("rejected") }]} />
       {!shown ? <Skeleton /> : !shown.length ? <EmptyState>{filter ? "لا مستندات بهذه الحالة." : "لا مستندات بعد. صوّر أو أضف ملفاً."}</EmptyState> : (
         <DataTable label="المستندات" rows={shown} id={(d) => d.id} href={(d) => `/documents/review/?id=${d.id}`}
-          heads={["المستند", "أول حقل", "الصفحات", "الحالة"]}
-          cells={(d) => [d.number ? `رقم ${d.number}` : "جديد", titleOf(d), d.pages.length, <Tag key="t" d={d} />]}
+          heads={["المستند", ...(mixed ? ["النوع"] : []), "أول حقل", "الصفحات", "الحالة"]}
+          cells={(d) => [d.number ? `رقم ${d.number}` : "جديد", ...(mixed ? [kindOf(d)] : []), titleOf(d), d.pages.length, <Tag key="t" d={d} />]}
           card={(d) => (
             <>
               <span className="flex items-start justify-between gap-3">
                 <span className="font-medium">{d.number ? `مستند رقم ${d.number}` : "مستند جديد"}</span><Tag d={d} /></span>
+              {mixed && <span className="text-small">{kindOf(d)}</span>}
               <span className="break-words">{titleOf(d)}</span>
               <span className="text-small text-ink-muted">{d.pages.length === 1 ? "صفحة واحدة" : `الصفحات: ${d.pages.length}`}</span>
             </>
