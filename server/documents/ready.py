@@ -55,6 +55,16 @@ READY = {
             _f("phone", "رقم الهاتف", "number", ["الهاتف", "الجوال"]),
         ],
     },
+    "letter": {  # read by letters.py: few of these stand beside a label
+        "name": "خطاب رسمي",
+        "titles": ["إلى من يهمه الأمر", "إفادة", "تعميم"],
+        "fields": [
+            _f("sender", "الجهة المرسلة", words=["المرسل", "مقدم الطلب"]),
+            _f("date", "التاريخ", "date", ["تاريخ الخطاب"]),
+            _f("subject", "الموضوع"),
+            _f("name", "الشخص المعني"),
+        ],
+    },
     "receipt": {
         "name": "إشعار تحويل",
         "titles": ["إشعار عملية", "تمت العملية بنجاح", "تم التحويل بنجاح", "transfer receipt", "transaction receipt"],

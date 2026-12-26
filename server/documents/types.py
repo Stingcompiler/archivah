@@ -6,7 +6,7 @@ from core.models import has_feature
 from core.tenancy import current_tenant_id
 from payments.parsers.pdf import fold
 
-from . import processing
+from . import letters, processing
 from .models import ExtractionTemplate, TemplateField
 from .ready import READY, with_new_words
 
@@ -49,8 +49,11 @@ def candidates() -> list[tuple[str, object, list[TemplateField]]]:
 
 def score(texts: list[str], name: str, kind, wanted: list[TemplateField]) -> int:
     tops = ["\n".join(fold_lines(text)[:TITLE_LINES])[:TITLE_LETTERS] for text in texts]
-    found = {key for text in texts for key, (raw, fit) in processing.extract(text, wanted).items() if raw and fit}
-    return 2 * any(fold(name) in top for name in [name, *titles(kind)] for top in tops) + len(found)
+    ready = kind if isinstance(kind, str) else getattr(kind, "ready", "")
+    read = [processing.read_fields(text, wanted, ready) for text in texts]
+    found = {key for page in read for key, (raw, fit, guess) in page.items() if raw and fit and not guess}
+    titled = any(fold(name) in top for name in [name, *titles(kind)] for top in tops)
+    return 2 * titled + len(found) + (max(map(letters.signs, texts), default=0) if ready == "letter" else 0)
 
 
 def titles(kind) -> list[str]:

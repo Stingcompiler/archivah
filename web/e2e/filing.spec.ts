@@ -152,3 +152,21 @@ test("الرقم المختلط الذي صُحِّح يُعتمد بلا سؤا
   await approve(desk);
   await expect(question).toHaveCount(0);
 });
+
+test("خطاب رسمي يُعرف، والمقترح من ترويسته يُميَّز عن المقروء", async ({ browser, contextOptions }) => {
+  const [phone] = await open(browser, "layla", contextOptions, undefined, "/documents/");
+  await phone.getByLabel("اختيار ملفات").setInputFiles(image("خطاب", await picture(browser, ["معهد الأفق للتدريب", "الموضوع: إفادة حضور"], { width: 1000, height: 700 })));
+  await expect(phone).toHaveURL(/\/documents\/batch\//);
+  await expect(row(phone, "خطاب رسمي")).toHaveCount(1, { timeout: 30_000 });
+  await row(phone, "خطاب رسمي").getByRole("link").first().click();
+  await expect(field(phone, "sender").getByLabel(/الجهة المرسلة/)).toHaveValue("معهد الأفق للتدريب");
+  await expect(field(phone, "sender").getByText("مقترح، تأكد منه")).toBeVisible();
+  await expect(field(phone, "subject").getByLabel(/الموضوع/)).toHaveValue("إفادة حضور");
+  await expect(field(phone, "subject").getByText("مقروء", { exact: true })).toBeVisible();
+  await expect(field(phone, "name").getByLabel(/الشخص المعني/)).toHaveValue("نهى سالم التجاني");
+  await field(phone, "sender").scrollIntoViewIfNeeded();
+  await look(phone, "review-letter");
+  await approve(phone); // a suggestion does not stop the approval, and a new person gets a file
+  await phone.goto("/archive/");
+  await expect(list(phone, "الملفات")).toContainText("نهى سالم التجاني");
+});

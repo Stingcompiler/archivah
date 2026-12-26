@@ -1,6 +1,7 @@
 """Stands in for the reading engine in the browser tests: the same answer format, made-up text, no model.
 
-A tall picture is a transfer receipt and a very wide one a certificate. Any other is a filled registration form.
+A tall picture is a transfer receipt, a very wide one a certificate, and one of 10:7 a letter. Any other is a filled
+registration form.
 """
 
 import base64
@@ -13,7 +14,19 @@ from PIL import Image
 
 RECEIPT = "تم التحويل بنجاح\nرقم العملية: 90010012345\nالمبلغ: 77,000.50 SDG\nالتاريخ: 20/12/2026\n"
 CERTIFICATE = "شهادة\nالاسم: ليلى عمر الأمين\nالبرنامج: المحاسبة\nسنة التخرج: 2025\nرقم الشهادة: C-77\n"
+LETTER = (
+    "معهد الأفق للتدريب\nالتاريخ: 01/12/2025\nالموضوع: إفادة حضور\nالسلام عليكم ورحمة الله،\n"
+    "نفيدكم بأن الطالبة نهى سالم التجاني مقيدة بالمعهد.\nوتفضلوا بقبول فائق الاحترام،\n"
+)
 FORM = "استمارة تسجيل\nالاسم: أمل حسن الطيب\nالرقم الوطني: 11900423311\nتاريخ الميلاد: 04/03/2004\nالبرنامج: المحاسبة\n"
+
+
+def said(shape: float) -> str:
+    if shape < 1 / 1.7:
+        return RECEIPT
+    if shape > 2:
+        return CERTIFICATE
+    return LETTER if 1.4 < shape < 1.6 else FORM  # the test camera gives 16:9
 
 
 class Reader(BaseHTTPRequestHandler):
@@ -22,7 +35,7 @@ class Reader(BaseHTTPRequestHandler):
         parts = body["messages"][0]["content"]
         data = next(p["image_url"]["url"] for p in parts if p["type"] == "image_url")
         width, height = Image.open(io.BytesIO(base64.b64decode(data.split(",", 1)[1]))).size
-        text = RECEIPT if height > 1.7 * width else CERTIFICATE if width > 2 * height else FORM
+        text = said(width / height)
         answer = json.dumps({"choices": [{"message": {"content": text}, "finish_reason": "stop"}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
