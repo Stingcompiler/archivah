@@ -37,7 +37,7 @@ export function ItemsEditor({ value, disabled, onChange }: { value: string; disa
 export function ReviewField({ field, number, rules, flag, value, disabled, onFocus, onChange }: {
   field: DocField; number: number; rules?: TemplateField["rules"]; flag: DocField["flag"]; value: string; disabled: boolean;
   onFocus: () => void; onChange: (value: string) => void }) {
-  const [tone, text] = flag ? flags[flag] : settled(value, field.read_value);
+  const [tone, text] = flag ? flags[flag] ?? flags.low_score : settled(value, field.read_value);
   const long = field.type === "text" && (field.key.startsWith("page-") || field.read_value.length > 80);
   const props = { label: `${number}. ${field.label}`, value, disabled, onFocus };
   const change = (e: { target: { value: string } }) => onChange(e.target.value);

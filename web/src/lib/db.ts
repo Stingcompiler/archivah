@@ -47,7 +47,7 @@ export interface DocField {
   value: string;
   read_value: string;
   second_value: string;
-  flag: "" | "not_read" | "rule" | "engines_differ" | "low_score" | "sum";
+  flag: "" | "not_read" | "rule" | "engines_differ" | "low_score" | "sum" | "mixed";
   page: number | null;
   box: [number, number, number, number] | null; // shares of the page: left, top, width, height
 }

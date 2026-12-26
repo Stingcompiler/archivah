@@ -93,6 +93,13 @@ test("نوع خاطئ يُصحَّح ويبقى ما كُتب، والسجل ا�
   await expect(row(desk, "للمراجعة").filter({ hasText: "شهادة" }).or(row(desk, "يحتاج نظرك").filter({ hasText: "شهادة" })).first()).toBeVisible({ timeout: 30_000 });
   await look(desk, "batch-mixed-desktop");
   await row(desk, "شهادة").filter({ hasNotText: "معتمد" }).getByRole("link").first().click();
+  // Letters and digits in one photographed number: marked until a person has looked at it.
+  const serial = field(desk, "serial");
+  await expect(serial.getByText("طابق ترتيبه مع الورقة")).toBeVisible();
+  await serial.scrollIntoViewIfNeeded();
+  await look(desk, "review-mixed-number-desktop");
+  await serial.getByLabel(/رقم الشهادة/).fill("C-78");
+  await expect(serial.getByText("طابق ترتيبه مع الورقة")).toHaveCount(0);
   await field(desk, "name").getByLabel(/الاسم|اسم/).fill("ليلى المصححة");
   await desk.getByLabel("نوع المستند").selectOption({ label: "كشف درجات" });
   await expect(field(desk, "student_id")).toBeVisible();

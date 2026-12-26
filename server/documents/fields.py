@@ -75,6 +75,17 @@ def normal(kind: str, text: str) -> str:
     return text
 
 
+def mixed_number(kind: str, value: str) -> bool:
+    """A number such as AF-2025-117. On an Arabic page an engine may write its parts in the other order, and nothing
+    in the value tells. A word and a number, as in "مربع 6", is not one."""
+    if kind not in (T.TEXT, T.NUMBER) or len(value) > 40 or not re.fullmatch(r"[^\W_]+(?:[-/._\\ ]+[^\W_]+)*", value):
+        return False
+    letters = re.findall(r"[^\W\d_]+", value)
+    if " " in value and not all(re.fullmatch(r"[A-Za-z]{1,4}", run) for run in letters):
+        return False
+    return bool(letters) and any(c.isdigit() for c in value)
+
+
 def as_date(text: str) -> date | None:
     text = latin_digits(text).strip()
     try:

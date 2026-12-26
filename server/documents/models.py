@@ -167,6 +167,7 @@ class FieldValue(TenantModel):
         ENGINES_DIFFER = "engines_differ"
         LOW_SCORE = "low_score"
         SUM = "sum"  # the items do not add up to the total
+        MIXED = "mixed"  # letters and digits in one number, read from a picture: its parts may have changed places
 
     record = models.ForeignKey(ExtractionRecord, on_delete=models.PROTECT, related_name="fields")
     position = models.PositiveSmallIntegerField()
