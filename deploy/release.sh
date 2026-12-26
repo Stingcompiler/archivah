@@ -3,6 +3,7 @@
 #   release.sh up                 builds this release, updates the database, starts it, and goes back if it is not well
 #   release.sh site <domain>      once: adds the domain to the server's Caddy, beside the other sites
 #   release.sh manage <command…>  a manage.py command in the running app
+#   release.sh reading on | off   reading photos. The engine's two files must be in /opt/archivah/models
 #   release.sh start | stop | status
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)" # the release this script is in
@@ -106,12 +107,39 @@ site() {
   echo "Caddy knows $domain now"
 }
 
+put_settings() { # its text comes in. Never half written, and only root reads it
+  (umask 077; cat >"$settings.new") && mv "$settings.new" "$settings"
+}
+reading() { # on or off
+  local before
+  [ -L "$home/current" ] || die "nothing is running yet"
+  ready
+  if [ "$1" = on ]; then
+    (cd "$home/models" && sha256sum --check --quiet "$here/deploy/models.sha256") || die "the engine's files are missing or damaged"
+  fi
+  before="$(cat "$settings")"
+  {
+    grep -vE '^(COMPOSE_PROFILES|ARCHIVAH_OCR_URL|ARCHIVAH_OCR_PIXELS)=' <<<"$before"
+    [ "$1" = off ] || printf '%s\n' COMPOSE_PROFILES=reading ARCHIVAH_OCR_URL=http://ocr:8080 ARCHIVAH_OCR_PIXELS=1000000
+  } | put_settings
+  if compose "$home/current" up -d --wait --wait-timeout 180 && well; then
+    [ "$1" = on ] || compose "$home/current" --profile reading stop ocr
+    echo "reading: $1"
+  else
+    put_settings <<<"$before"
+    compose "$home/current" --profile reading stop ocr || true
+    compose "$home/current" up -d --wait --wait-timeout 180 || true
+    die "it did not start. The settings from before are back"
+  fi
+}
+
 case "${1:-}" in
   up) up ;;
   site) site "${2:-}" ;;
   manage) shift; compose "$home/current" exec app python manage.py "$@" ;;
+  reading) case "${2:-}" in on | off) reading "$2" ;; *) die "usage: release.sh reading on | off" ;; esac ;;
   start) ready; compose "$home/current" up -d --wait --wait-timeout 180 && well || die "not well"; echo started ;;
   stop) compose "$home/current" stop ;;
   status) compose "$home/current" ps --all; well && echo well ;;
-  *) sed -n '2,7p' "$0"; exit 2 ;;
+  *) sed -n '2,8p' "$0"; exit 2 ;;
 esac

@@ -538,3 +538,36 @@ def test_the_same_key_for_another_template_is_refused(desk):
         return system.post(path, photo(), headers=key, content_type=kind).status_code
 
     assert [send(first), send(first), send(second)] == [201, 201, 409]
+
+
+def test_a_slow_document_gives_way_between_its_pages(desk, engines, monkeypatch):
+    monkeypatch.setattr(processing, "TURN", -1)  # as if each page took long
+    document = desk.see(desk.add(desk.batch(), photo(1), photo(2), photo(3)))
+    assert document["status"] == "needs_review" and len(document["pages"]) == 3
+    assert engines[0].calls == 3  # one job for each page, and no page twice
+
+
+def test_who_is_waiting_goes_first(monkeypatch, settings, work):
+    from core import jobs, tasks
+
+    settings.CELERY_BROKER_URL, sent = "redis://nowhere", {}
+    monkeypatch.setattr(tasks.run_job, "apply_async", lambda args, **how: sent.update({args[0]: how["priority"]}))
+    for kind in ("document.read", "receipt.read"):
+        jobs.announce(jobs.Job(id=kind, kind=kind))
+    assert sent["receipt.read"] < sent["document.read"]
+
+
+@pytest.mark.parametrize(
+    ("pixels", "size", "expected"),
+    [
+        (2_400_000, (1080, 1500), (1315, 1826)),  # the card's rule: a page is made this size
+        (2_400_000, (1080, 5000), (1080, 5000)),  # and a long picture is left alone
+        (1_000_000, (1080, 1500), (849, 1179)),
+        (1_000_000, (600, 800), (600, 800)),  # never enlarged
+        (1_000_000, (1080, 5000), (640, 2963)),  # small letters stay readable
+    ],
+)
+def test_the_size_a_page_is_read_at(pixels, size, expected):
+    from reading.engine import sized
+
+    assert sized(Image.new("RGB", size), pixels).size == expected
