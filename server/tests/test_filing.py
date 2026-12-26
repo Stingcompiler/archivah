@@ -323,3 +323,32 @@ def test_an_amount_without_its_currency(text, value):
     from documents import fields
 
     assert fields.normal("number", text) == value
+
+
+def test_a_page_written_as_one_line(desk, send):  # noqa: F811
+    """As the real engine wrote made-up pictures on a server."""
+    form = send(
+        "استمارة تسجيل معهد النيل للتدريب الاسم: ليلى عمر الأمين الطيب الرقم الوطني: 11900423311 "
+        "تاريخ الميلاد: 04/03/2004 الهاتف: 0912345678 العنوان: الخرطوم بحري، شارع النيل البرنامج: المحاسبة "
+        "تاريخ التسجيل: 20/12/2026",
+        ok=False,
+    )
+    assert form["template"]["name"] == "استمارة تسجيل"
+    assert values(form) == {
+        "name": "ليلى عمر الأمين الطيب", "national_id": "11900423311", "birth_date": "2004-03-04",
+        "phone": "0912345678", "program": "المحاسبة", "address": "الخرطوم بحري، شارع النيل",
+    }  # fmt: skip
+    for text in (
+        "Transfer receipt Transaction ID 3219792760 Amount 689,137.00 Date 16-Feb-2026 From Payer 01 Status Completed",
+        "إشعار تحويل رقم العملية ٣٢١٩٧٩٢٧٦٠ المبلغ ٦٨٩٬١٣٧٫٠٠ التاريخ ١٦/٠٢/٢٠٢٦ من دافع 10 الحالة ناجحة",
+        "إشعار تحويل رقم العملية 3219792760 المبلغ 689,137.00 التاريخ 16 فبراير 2026 من دافع 11 الحالة ناجحة",
+    ):
+        receipt = send(text, ok=False)
+        assert receipt["template"] and receipt["template"]["name"] == "إشعار تحويل", text
+        found = values(receipt)
+        assert (found["reference"], found["amount"], found["date"]) == ("3219792760", "689137", "2026-02-16"), text
+
+
+def test_a_type_named_far_down_the_page_is_not_its_title(desk, send):  # noqa: F811
+    letter = "السيد عميد شؤون الطلاب، تحية طيبة وبعد، " * 4 + "أرجو منحي شهادة. الاسم: هبة علي عمر"
+    assert send(letter, ok=False)["template"] is None
