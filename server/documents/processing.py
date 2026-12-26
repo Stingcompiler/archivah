@@ -6,6 +6,7 @@ import html
 import io
 import json
 import re
+import time
 
 import pypdfium2
 from django.db import transaction
@@ -22,6 +23,7 @@ from . import fields as rules
 from .models import Batch, Document, ExtractionRecord, FieldValue, Page, TemplateField
 
 MAX_PAGES = 200
+TURN = 20  # seconds of reading before the others in the queue get theirs
 T = TemplateField.Type
 
 
@@ -257,15 +259,20 @@ def _finish(document: Document) -> None:
         work.credit().add("returned", unread, document.id)
 
 
-@jobs.job("document.read", queue="reading", delays=(10, 60, 600), failed=_failed)
+@jobs.job("document.read", queue="reading", delays=(10, 60, 600), failed=_failed, patient=True)
 def read(document_id) -> None:
     document = Document.objects.select_related("batch").get(id=document_id)
     if document.status != Document.Status.UPLOADED:
         return
     allowed = engines(tenant_settings().external_processing)  # asked now: the setting may have changed (R6)
-    for page in document.pages.select_related("source", "image"):
-        if not (page.engine or page.problem):  # an earlier try may have read some
-            read_page(page, allowed)
+    started = time.monotonic()
+    pages = document.pages.select_related("source", "image")
+    left = [p for p in pages if not (p.engine or p.problem)]  # an earlier turn, or a try, may have read some
+    for n, page in enumerate(left):
+        if n and time.monotonic() - started > TURN:  # the rest after whoever is waiting: a receipt, a short document
+            jobs.enqueue("document.read", document.id)
+            return
+        read_page(page, allowed)
     with transaction.atomic():
         document = _locked(document_id)
         if document.status == Document.Status.UPLOADED:

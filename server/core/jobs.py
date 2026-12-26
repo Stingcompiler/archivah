@@ -44,14 +44,22 @@ class Kind:
     queue: str
     delays: tuple[int, ...]  # seconds before each further try
     failed: Callable | None  # (entity_id, code), once, when there are no tries left
+    patient: bool = False  # nobody is looking at a screen for it: the others in its queue go first
 
 
 kinds: dict[str, Kind] = {}
 
 
-def job(name: str, *, queue: str = "default", delays: tuple[int, ...] = (10, 60, 300), failed: Callable | None = None):
+def job(
+    name: str,
+    *,
+    queue: str = "default",
+    delays: tuple[int, ...] = (10, 60, 300),
+    failed: Callable | None = None,
+    patient: bool = False,
+):
     def add(run):
-        kinds[name] = Kind(run, queue, delays, failed)
+        kinds[name] = Kind(run, queue, delays, failed, patient)
         return run
 
     return add
@@ -71,8 +79,9 @@ def announce(row: Job) -> None:
         return
     from .tasks import run_job
 
-    try:
-        run_job.apply_async([str(row.id)], queue=kinds[row.kind].queue, retry=False)
+    kind = kinds[row.kind]
+    try:  # in Redis the smaller number goes first
+        run_job.apply_async([str(row.id)], queue=kind.queue, priority=9 if kind.patient else 0, retry=False)
     except Exception as why:
         log.warning("queue unavailable: %s", type(why).__name__)
 

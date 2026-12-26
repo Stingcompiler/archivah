@@ -143,7 +143,7 @@ async function read(mine: number) {
     await enter();
     let answer = await sendPicture();
     for (let i = 0; answer?.status === "waiting" && i < 30 && mine === round; i++) {
-      await new Promise((done) => setTimeout(done, 1500));
+      await new Promise((done) => setTimeout(done, i < 10 ? 1500 : 5000));
       answer = await ask<Reading>(`/readings/${answer.id}`);
     }
     if (mine !== round || draft.waiting) return;

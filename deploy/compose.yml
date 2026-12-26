@@ -69,10 +69,37 @@ services:
 
   worker:
     <<: *app
-    command: [celery, -A, config, worker, -B, -s, /tmp/beat, --pool, threads, --concurrency, "2", -Q, "default,webhooks,reading", --loglevel, warning]
+    command: [celery, -A, config, worker, -B, -s, /tmp/beat, --pool, threads, --concurrency, "2", -Q, "default,webhooks", --loglevel, warning]
     mem_limit: 640m
     cpus: 1
     healthcheck: { test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$(hostname) --timeout 8"], interval: 60s, timeout: 25s, start_period: 90s, start_interval: 5s }
+
+  # Its own worker, one page at a time: a long batch must not hold back the notices and the sweep.
+  reader:
+    <<: *app
+    command: [celery, -A, config, worker, --pool, threads, --concurrency, "1", --prefetch-multiplier, "1", -Q, reading, --loglevel, warning]
+    mem_limit: 512m
+    cpus: 1
+    healthcheck: { test: ["CMD-SHELL", "celery -A config inspect ping -d celery@$$(hostname) --timeout 8"], interval: 60s, timeout: 25s, start_period: 90s, start_interval: 5s }
+
+  # The reading engine, only after `release.sh reading on`. No way out to the internet, and it stores nothing.
+  # It gives way to its neighbours: the last to get the processor, and the first to go if the server's memory ends.
+  ocr:
+    <<: *safe
+    profiles: [reading]
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:06ab82a1ffa758a72854582ea978cab6449c55f4e543ce6db85347c67800b237
+    command: [-m, /models/nuqta-ocr-0.8b-Q8_0.gguf, --mmproj, /models/nuqta-ocr-0.8b-mmproj-f16.gguf, --host, 0.0.0.0, --port, "8080",
+              --temp, "0", -np, "1", --cache-ram, "0", -c, "8192", --image-max-tokens, "4096", --jinja, -t, "3"]
+    volumes: [{ type: bind, source: /opt/archivah/models, target: /models, read_only: true, bind: { create_host_path: false } }]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    networks: [inside]
+    cpus: 3
+    cpu_shares: 128
+    mem_limit: 1600m
+    oom_score_adj: 1000
+    healthcheck: { test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"], interval: 60s, timeout: 10s, start_period: 90s, start_interval: 2s }
 
   web:
     <<: *safe

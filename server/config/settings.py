@@ -153,6 +153,9 @@ ARCHIVAH = {
     # Empty means no automatic reading: people type the values.
     "OCR_URL": os.environ.get("ARCHIVAH_OCR_URL", ""),
     "OCR_NAME": os.environ.get("ARCHIVAH_OCR_NAME", "nuqta-0.8b"),
+    # The size a page is read at. Smaller is much faster without a graphics card, and misses a few more digits
+    # (the measurements are in docs/PROGRESS.md).
+    "OCR_PIXELS": int(os.environ.get("ARCHIVAH_OCR_PIXELS", "2400000")),
     "OCR_SECOND_URL": os.environ.get("ARCHIVAH_OCR_SECOND_URL", ""),
     "OCR_SECOND_NAME": os.environ.get("ARCHIVAH_OCR_SECOND_NAME", ""),
     "OCR_EXTERNAL": os.environ.get("ARCHIVAH_OCR_EXTERNAL", "") == "1",  # the engine is outside this server (R6)

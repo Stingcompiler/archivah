@@ -119,7 +119,7 @@ function ClaimForm({ begin }: { begin: Begin }) {
       await uploadCapture(id);
       let answer = await api<Reading>("/readings", { method: "POST", body: { capture_id: id } });
       for (let i = 0; answer.status === "waiting" && i < 40 && kept.current === id; i++) {
-        await pause(1500);
+        await pause(i < 10 ? 1500 : 4000); // about two minutes: a server without a graphics card is slow
         answer = await api<Reading>(`/readings/${answer.id}`);
       }
       if (kept.current !== id) return;

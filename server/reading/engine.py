@@ -15,6 +15,9 @@ from django.conf import settings
 from PIL import Image
 
 MAX_TOKENS = 4096
+WAIT = 600  # seconds. A full page on a server without a graphics card takes minutes
+CARD = 2_400_000  # the model card's size for a whole page
+NARROW = 640  # a long screenshot made narrower than this loses its small letters
 PROMPT = (
     "Transcribe the Arabic text in this image exactly as written. "
     "Include only the diacritics (tashkeel) that are visible in the image."
@@ -46,6 +49,18 @@ def stuck(text: str) -> bool:
     )
 
 
+def sized(picture: Image.Image, pixels: int) -> Image.Image:
+    """At the card's size a whole page is made larger or smaller to it, and other shapes stay as they are.
+    Below it, every picture is only made smaller."""
+    w, h = picture.size
+    scale = math.sqrt(pixels / (w * h))
+    if pixels < CARD:
+        scale = min(1.0, max(scale, NARROW / min(w, h)))
+    elif max(w, h) > 2 * min(w, h) or min(w, h) < 450:
+        scale = 1.0
+    return picture if scale == 1 else picture.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+
+
 class LlamaServerEngine:
     """A vision model served by llama.cpp's llama-server."""
 
@@ -53,11 +68,7 @@ class LlamaServerEngine:
         self.url, self.name, self.external = url.rstrip("/"), name, external
 
     def read(self, image: bytes) -> PageText:
-        picture = Image.open(io.BytesIO(image)).convert("RGB")
-        w, h = picture.size
-        if max(w, h) <= 2 * min(w, h) and min(w, h) >= 450:  # the model card's rule for a whole page
-            scale = math.sqrt(2_400_000 / (w * h))
-            picture = picture.resize((round(w * scale), round(h * scale)), Image.Resampling.LANCZOS)
+        picture = sized(Image.open(io.BytesIO(image)).convert("RGB"), settings.ARCHIVAH["OCR_PIXELS"])
         buffer = io.BytesIO()
         picture.save(buffer, "PNG")
         data = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode()
@@ -75,7 +86,7 @@ class LlamaServerEngine:
         request = urllib.request.Request(  # noqa: S310  (the address is the operator's own setting)
             f"{self.url}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(request, timeout=300) as response:  # noqa: S310
+        with urllib.request.urlopen(request, timeout=WAIT) as response:  # noqa: S310
             answer = json.load(response)["choices"][0]
         text = re.sub(r"<think>.*?</think>", "", answer["message"]["content"], flags=re.S).strip()
         if answer["finish_reason"] == "length" or stuck(text):
