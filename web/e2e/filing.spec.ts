@@ -42,7 +42,21 @@ test("ملفات مختلفة تُرفع معاً، فتُعرف أنواعها 
   // The certificate has a name and no number: it waits, with the file it may belong to.
   await phone.goto(batch);
   await row(phone, "شهادة").getByRole("link").click();
-  await approve(phone);
+  await expect(phone.getByLabel("نوع المستند").locator("option:checked")).toHaveText("شهادة");
+  // Its number mixes letters and digits, so approving asks about it first.
+  const certificateUrl = phone.url(), question = phone.getByRole("dialog", { name: "طابق الرقم مع الورقة" });
+  await press(phone);
+  await expect(question).toContainText("C-77");
+  await look(phone, "review-check-number");
+  await question.getByRole("button", { name: "أرجع إلى الورقة" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(field(phone, "serial")).toBeInViewport();
+  expect(phone.url()).toBe(certificateUrl);
+  await expect(phone.getByText("للمراجعة", { exact: true })).toBeVisible();
+  await press(phone);
+  await question.getByRole("button", { name: "مطابق، اعتمد" }).click();
+  await expect(phone).not.toHaveURL(certificateUrl);
+  await expect(bar(phone)).toHaveText("متصل");
   await phone.goto("/archive/");
   await expect(list(phone, "الملفات")).toContainText("ليلى عمر الأمين الطيب");
   await expect(list(phone, "الملفات")).toContainText("11900423311");
@@ -120,4 +134,21 @@ test("نوع خاطئ يُصحَّح ويبقى ما كُتب، والسجل ا�
   await desk.goto("/archive/");
   await expect(desk.getByLabel(/^بحث/)).toBeVisible();
   await look(desk, "archive-files-desktop");
+});
+
+test("الرقم المختلط الذي صُحِّح يُعتمد بلا سؤال", async ({ browser }) => {
+  const [desk] = await open(browser, "layla", { ...desktop }, undefined, "/documents/");
+  await desk.getByLabel("اختيار ملفات").setInputFiles(image("شهادة", await certificate(browser)));
+  await expect(desk).toHaveURL(/\/documents\/batch\//);
+  const waiting = row(desk, "شهادة").filter({ hasText: /للمراجعة|يحتاج نظرك/ });
+  await expect(waiting.first()).toBeVisible({ timeout: 30_000 });
+  await waiting.first().getByRole("link").first().click();
+  await press(desk);
+  const question = desk.getByRole("dialog", { name: "طابق الرقم مع الورقة" });
+  await expect(question).toBeVisible();
+  await look(desk, "review-check-number-desktop");
+  await question.getByRole("button", { name: "أرجع إلى الورقة" }).click();
+  await field(desk, "serial").getByLabel(/رقم الشهادة/).fill("77-C");
+  await approve(desk);
+  await expect(question).toHaveCount(0);
 });

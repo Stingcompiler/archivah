@@ -10,7 +10,7 @@ import { DocumentViewer, type Frame } from "@/components/DocumentViewer";
 import { useObjectUrl } from "@/components/Picture";
 import { ReviewField } from "@/components/ReviewField";
 import { SyncBar } from "@/components/SyncBar";
-import { Button, Confirm, OfflineNotice, Problem, Select, Skeleton, StatusTag, Textarea } from "@/components/ui";
+import { Button, Confirm, Dialog, OfflineNotice, Problem, Select, Skeleton, StatusTag, Textarea } from "@/components/ui";
 import { api, reasonOf } from "@/lib/api";
 import { type Batch, heldElsewhere, heldHere, keepUnsaved, localPages, nextToReview, putDoc, type ReadyType, type Template, templateOf,
          templatePath, type Unsaved, unsavedOf } from "@/lib/batches";
@@ -68,6 +68,32 @@ function Purge({ doc }: { doc: Doc }) {
   );
 }
 
+/** True a moment after it appears: a second tap on what was there before must not count as an answer here. */
+function useSettled(): boolean {
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { const timer = setTimeout(() => setSeen(true), 600); return () => clearTimeout(timer); }, []);
+  return seen;
+}
+
+/** Numbers whose parts the engine may have written in another order. A person compares them, then approves. */
+function CheckNumbers({ numbers, onYes, onClose }: { numbers: [string, string][]; onYes: () => void; onClose: () => void }) {
+  const seen = useSettled();
+  return (
+    <Dialog title="طابق الرقم مع الورقة" onClose={onClose}>
+      <p>قد ينعكس ترتيب الحروف والأرقام عند القراءة من الصورة. هل هذا هو المكتوب في الورقة؟</p>
+      <dl className="flex flex-col gap-3">
+        {numbers.map(([label, value]) => (
+          <div key={label}><dt className="text-small text-ink-muted">{label}</dt>
+            <dd className="break-words text-heading font-bold"><bdi>{value}</bdi></dd></div>))}
+      </dl>
+      <div className="flex flex-col gap-2 lg:flex-row">
+        <Button disabled={!seen} onClick={onYes}>مطابق، اعتمد</Button>
+        <Button kind="secondary" onClick={onClose}>أرجع إلى الورقة</Button>
+      </div>
+    </Dialog>
+  );
+}
+
 /** What was typed is kept apart from what the server says. A newer copy changes the fields nobody touched, and
  *  never what the person wrote. */
 function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; before: Unsaved }) {
@@ -89,8 +115,8 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
   const [tried, setTried] = useState(false);
   const [error, setError] = useState<string>();
   // The next record appears under the finger that approved the last one: a second tap must not approve it unseen.
-  const [seen, setSeen] = useState(false);
-  useEffect(() => { const timer = setTimeout(() => setSeen(true), 600); return () => clearTimeout(timer); }, []);
+  const seen = useSettled();
+  const [checking, setChecking] = useState(false);
   const deciding = useRef(false);
   const touched = useRef(false);
   useEffect(() => {
@@ -133,7 +159,18 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
   });
   const shown = doc.pages.find((p) => p.number === page);
 
-  async function decide(decision: "" | "approved" | "rejected") {
+  const toCheck = fields.filter((f) => flagOf(f) === "mixed");
+  /** Back to the first number that waits for a look, on the page it was read from. */
+  function correct() {
+    const [first] = toCheck;
+    setChecking(false);
+    if (!first) return;
+    if (first.page) setPage(first.page);
+    setActive(fields.indexOf(first) + 1);
+    document.querySelector(`[data-field="${first.key}"]`)?.scrollIntoView({ block: "center" });
+  }
+
+  async function decide(decision: "" | "approved" | "rejected", compared = false) {
     if (deciding.current) return;
     setError(undefined);
     if (decision === "approved" && !Object.values(values).some((v) => v.trim()))
@@ -142,6 +179,7 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
       setTried(true);
       return setError("في السجل حقول تخالف قواعدها. صححها، أو اكتب سبب اعتمادها كما هي.");
     }
+    if (decision === "approved" && toCheck.length && !compared) return setChecking(true);
     deciding.current = true;
     try {
       await reviewDocument(doc, typed, decision, note.trim());
@@ -220,6 +258,9 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
           </div>
         </footer>
       )}
+      {checking && (
+        <CheckNumbers numbers={toCheck.map((f) => [f.label, values[f.key] ?? ""])} onClose={correct}
+          onYes={() => { setChecking(false); void decide("approved", true); }} />)}
       {rejecting && (
         <Confirm title="رفض المستند" action="رفض" danger onClose={() => setRejecting(false)} error={error}
           onYes={() => { if (note.trim()) void decide("rejected"); else setError("اكتب سبب الرفض."); }}>
