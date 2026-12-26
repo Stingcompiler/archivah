@@ -92,6 +92,8 @@ services:
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:06ab82a1ffa758a72854582ea978cab6449c55f4e543ce6db85347c67800b237
     command: [-m, /models/nuqta-ocr-0.8b-Q8_0.gguf, --mmproj, /models/nuqta-ocr-0.8b-mmproj-f16.gguf, --host, 0.0.0.0, --port, "8080",
               --temp, "0", -np, "1", --cache-ram, "0", -c, "6144", --image-max-tokens, "1536", --ctx-checkpoints, "0", --jinja, -t, "3"]
+    # Each page runs on another thread, and by default each thread keeps some 50 MB of what it freed. One pool, given back.
+    environment: { MALLOC_ARENA_MAX: "1", MALLOC_MMAP_THRESHOLD_: "1048576", MALLOC_TRIM_THRESHOLD_: "16777216" }
     volumes: [{ type: bind, source: /opt/archivah/models, target: /models, read_only: true, bind: { create_host_path: false } }]
     read_only: true
     tmpfs: [/tmp]
