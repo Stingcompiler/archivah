@@ -24,6 +24,7 @@ from .models import Batch, Document, ExtractionRecord, FieldValue, Page, Templat
 from .ready import ENDS, KNOWN_LABELS, SENTENCE, with_new_words
 
 MAX_PAGES = 200
+PDF_TEXT = "pdf-text"  # the page's own text, exact
 TURN = 20  # seconds of reading before the others in the queue get theirs
 T = TemplateField.Type
 # Another label: the value before it ends. A label of one common word needs its colon to be taken for one.
@@ -199,7 +200,7 @@ def read_page(page: Page, allowed: list) -> None:
     """Prepares the picture, reads it, and keeps the text of the first and of the second engine."""
     clean = _ready_picture(page)
     if text := printed_text(page):
-        page.engine, page.text = "pdf-text", text
+        page.engine, page.text = PDF_TEXT, text
     else:
         texts = []
         for engine in allowed[:2]:
@@ -213,8 +214,8 @@ def read_page(page: Page, allowed: list) -> None:
     _keep(page, "engine", "text", "second_text", "problem")
 
 
-def _build(document: Document, texts: list[tuple[str, str]]) -> None:
-    version, values = values_of(document.template, texts)
+def _build(document: Document, pages: list[Page]) -> None:
+    version, values = values_of(document.template, pages)
     record = ExtractionRecord(document=document, template_version=version)
     record.save()
     for value in values:
@@ -222,8 +223,10 @@ def _build(document: Document, texts: list[tuple[str, str]]) -> None:
         value.save()
 
 
-def values_of(template, texts: list[tuple[str, str]]) -> tuple[int | None, list[FieldValue]]:
+def values_of(template, pages: list[Page]) -> tuple[int | None, list[FieldValue]]:
     """What the pages say: the fields of the type, or the text of each page when there is none."""
+    texts = [(p.text, p.second_text) for p in pages]
+    pictures = {n for n, p in enumerate(pages, 1) if p.engine != PDF_TEXT}
     if template is None:
         version, values = None, [
             FieldValue(position=i, key=f"page-{i}", label=f"صفحة {i}", type=T.TEXT, page=i, read_value=text,
@@ -250,7 +253,9 @@ def values_of(template, texts: list[tuple[str, str]]) -> tuple[int | None, list[
         for f in wanted:
             raw, _, number = first[f.key]
             differs = bool(other[f.key]) and rules.normal(f.type, other[f.key]) != now[f.key]
-            flag = "not_read" if not raw else broken.get(f.key) or ("engines_differ" if differs else "")
+            mixed = number in pictures and rules.mixed_number(f.type, now[f.key])
+            doubt = "engines_differ" if differs else "mixed" if mixed else ""
+            flag = "not_read" if not raw else broken.get(f.key) or doubt
             values.append(
                 FieldValue(position=f.position, key=f.key, label=f.label, type=f.type, page=number, read_value=raw,
                            second_value=other[f.key] if differs else "", value=now[f.key], flag=flag)
@@ -274,10 +279,10 @@ def _failed(document_id, code: str) -> None:
 def _finish(document: Document) -> None:
     from . import types, work
 
-    texts = [(p.text, p.second_text) for p in document.pages.all()]
+    pages = list(document.pages.all())
     if document.batch.mode == Batch.Mode.MIXED:
-        document.template = types.suggest([first for first, _ in texts])
-    _build(document, texts)
+        document.template = types.suggest([p.text for p in pages])
+    _build(document, pages)
     document.status = Document.Status.READ
     document.save(update_fields=["status", "template"])
     work.log(document, "document.read")

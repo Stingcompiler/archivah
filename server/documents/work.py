@@ -270,12 +270,11 @@ def set_type(actor: Actor, document_id, choice: str) -> Document:
             return document
         old = list(record.fields.all())
         typed = {v.key: v.value for v in old if v.value != rules.normal(v.type, v.read_value)}
-        texts = [(p.text, p.second_text) for p in document.pages.all()]
         supersede(actor, document)
         record.fields.all().delete()
         document.template = template
         document.save(update_fields=["template"])
-        record.template_version, values = processing.values_of(template, texts)
+        record.template_version, values = processing.values_of(template, list(document.pages.all()))
         record.version += 1
         record.save()
         for value in values:

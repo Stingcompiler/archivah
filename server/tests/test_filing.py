@@ -436,3 +436,52 @@ def test_an_unedited_copy_learns_new_words_and_an_edited_one_does_not():
 
     assert "بتقدير" in words(1)
     assert words(2) == ["التقدير"]
+
+
+def test_a_photographed_number_of_letters_and_digits_is_marked(desk, send):  # noqa: F811
+    from documents import processing
+    from documents.models import ExtractionTemplate, Page
+
+    text = "شهادة\nالاسم: هبة علي\nالبرنامج: المحاسبة\nسنة التخرج: 2025\nرقم الشهادة: 117-2025-AF"
+
+    def flags(document):
+        return {f["key"]: f["flag"] for f in document["record"]["fields"] if f["flag"] and f["flag"] != "not_read"}
+
+    first = send(text, ok=False)
+    assert flags(first) == {"serial": "mixed"}
+    # Seen by a person: corrected, or approved as it is.
+    desk.push(op("document.review", first["id"], fields_seen={"serial": seen(first, serial="AF-2025-117")["serial"]}))
+    assert flags(desk.see(first["id"])) == {}
+    assert flags(send(text)) == {}
+    # The text a PDF holds is exact, so nothing there is doubted.
+    with tenant_context(desk.tenant.id):
+        kind = ExtractionTemplate.objects.get(id=first["template"]["id"])
+        for engine, flag in (("pdf-text", ""), ("test", "mixed")):
+            fields = processing.values_of(kind, [Page(text=text, engine=engine)])[1]
+            assert [f.flag for f in fields if f.key == "serial"] == [flag]
+    # It stays marked when the type is chosen again.
+    third = send(text, ok=False)
+    desk.ask("post", f"documents/{third['id']}/type", {"type": "text"})
+    again = desk.ask("post", f"documents/{third['id']}/type", {"type": first["template"]["id"]})["document"]
+    assert flags(again) == {"serial": "mixed"}
+
+
+def test_what_counts_as_a_number_of_letters_and_digits():
+    from documents.fields import mixed_number
+
+    marked = ["AF-2025-117", "117-2025-AF", "C-77", "FT26013ABC", "AF 2025 117", "أ/117/2025", "٧٧-C"]
+    plain = [
+        "2025-0412",
+        "0912345678",
+        "2025/2026",
+        "مربع 6",
+        "برمجة 1",
+        "سلمى عثمان",
+        "أم درمان، مربع 6",
+        "",
+        "Block 6",
+    ]
+    assert [v for v in marked if not mixed_number("text", v)] == [] and [
+        v for v in plain if mixed_number("text", v)
+    ] == []
+    assert not mixed_number("date", "5-Oct-2025") and not mixed_number("items", "A4")
