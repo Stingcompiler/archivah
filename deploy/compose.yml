@@ -84,12 +84,14 @@ services:
 
   # The reading engine, only after `release.sh reading on`. No way out to the internet, and it stores nothing.
   # It gives way to its neighbours: the last to get the processor, and the first to go if the server's memory ends.
+  # The whole text model must fit under mem_limit beside what the engine takes for itself. When it does not, it is read
+  # from the disk again for every word, twenty times slower. So: room for our largest picture and longest text, no more.
   ocr:
     <<: *safe
     profiles: [reading]
     image: ghcr.io/ggml-org/llama.cpp:server@sha256:06ab82a1ffa758a72854582ea978cab6449c55f4e543ce6db85347c67800b237
     command: [-m, /models/nuqta-ocr-0.8b-Q8_0.gguf, --mmproj, /models/nuqta-ocr-0.8b-mmproj-f16.gguf, --host, 0.0.0.0, --port, "8080",
-              --temp, "0", -np, "1", --cache-ram, "0", -c, "8192", --image-max-tokens, "4096", --jinja, -t, "3"]
+              --temp, "0", -np, "1", --cache-ram, "0", -c, "6144", --image-max-tokens, "1536", --ctx-checkpoints, "0", --jinja, -t, "3"]
     volumes: [{ type: bind, source: /opt/archivah/models, target: /models, read_only: true, bind: { create_host_path: false } }]
     read_only: true
     tmpfs: [/tmp]

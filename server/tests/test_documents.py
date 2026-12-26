@@ -571,3 +571,21 @@ def test_the_size_a_page_is_read_at(pixels, size, expected):
     from reading.engine import sized
 
     assert sized(Image.new("RGB", size), pixels).size == expected
+
+
+def test_the_engine_has_room_for_the_largest_page():
+    """deploy/compose.yml reserves no more than the pages need, so what the app sends may not outgrow it."""
+    import math
+    import re
+
+    from reading.engine import MAX_TOKENS, sized
+    from reading.images import LONGEST
+
+    deploy = Path(__file__).resolve().parents[2] / "deploy"
+    command = (deploy / "compose.yml").read_text()
+    picture, whole = (int(re.search(rf'{flag}, "(\d+)"', command)[1]) for flag in ("--image-max-tokens", " -c"))
+    pixels = int(re.search(r"ARCHIVAH_OCR_PIXELS=(\d+)", (deploy / "release.sh").read_text())[1])
+    shapes = [(side, LONGEST) for side in range(100, LONGEST + 1, 20)]
+    sent = [sized(Image.new("L", shape), pixels).size for shape in shapes]
+    largest = max(math.ceil(w / 32) * math.ceil(h / 32) for w, h in sent)  # one token is 32 pixels each way
+    assert largest <= picture and picture + 150 + MAX_TOKENS <= whole  # 150: the instruction, and to spare
