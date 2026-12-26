@@ -77,6 +77,6 @@ def read(text: str, labels: dict[str, str], fits: Callable[[str, str], bool]) ->
 
     step = 1 if explained(1) >= explained(-1) else -1
     for n, field in alone:
-        if out[field] is None and (value := neighbour(n + step) or neighbour(n - step)):
+        if (out[field] is None or not out[field].fits) and (value := neighbour(n + step) or neighbour(n - step)):
             take(field, value)
     return out

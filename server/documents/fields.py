@@ -66,7 +66,7 @@ def normal(kind: str, text: str) -> str:
         text = bare
     if kind == T.NUMBER and (found := number(text)) is not None:
         # A form number keeps its leading zeros.
-        digits = latin_digits(text)
+        digits = latin_digits(text).replace(" ", "")
         return digits if re.fullmatch(r"0\d+", digits) else plain_number(found)
     if kind == T.DATE and (day := as_date(text)):
         return day.isoformat()

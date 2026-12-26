@@ -8,7 +8,7 @@ from payments.parsers.pdf import fold
 
 from . import processing
 from .models import ExtractionTemplate, TemplateField
-from .ready import READY
+from .ready import READY, with_new_words
 
 TITLE_LINES, TITLE_LETTERS = 6, 120  # a paper says what it is at its top. An engine may write it all as one line
 ENOUGH = 3  # its title and one field, or three fields
@@ -36,7 +36,10 @@ def candidates() -> list[tuple[str, object, list[TemplateField]]]:
     """(name, the template or a ready type's key, its fields). Of several copies of a ready type, the newest."""
     rows = ExtractionTemplate.objects.filter(active=True).prefetch_related("fields").order_by("id")
     mine = {t.ready or t.id: t for t in rows}
-    out = [(t.name, t, [f for f in t.fields.all() if f.template_version == t.version]) for t in mine.values()]
+    out = [
+        (t.name, t, with_new_words(t, [f for f in t.fields.all() if f.template_version == t.version]))
+        for t in mine.values()
+    ]
     have = owned()
     for key, t in READY.items():
         if key not in have and on_offer(key):

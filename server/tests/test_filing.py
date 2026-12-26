@@ -352,3 +352,87 @@ def test_a_page_written_as_one_line(desk, send):  # noqa: F811
 def test_a_type_named_far_down_the_page_is_not_its_title(desk, send):  # noqa: F811
     letter = "السيد عميد شؤون الطلاب، تحية طيبة وبعد، " * 4 + "أرجو منحي شهادة. الاسم: هبة علي عمر"
     assert send(letter, ok=False)["template"] is None
+
+
+# As the real engine wrote eight ordinary made-up papers, photographed on a desk. Each on one line, the harder case.
+PAPERS = {
+    "كشف درجات": (
+        "كلية الواحة للعلوم كشف درجات اسم الطالب سلمى عثمان إدريس البشير الرقم الجامعي 2025-0412 الرقم الوطني "
+        "12004518873 التخصص تقنية المعلومات العام الدراسي 2025/2026 المقرر الدرجة التقدير برمجة 1 88 ممتاز رياضيات 74 "
+        "جيد جداً المعدل: 80.5 التقدير العام: جيد جداً التوقيع: السجل ختم",
+        {"name": "سلمى عثمان إدريس البشير", "student_id": "2025-0412", "program": "تقنية المعلومات",
+         "year": "2025/2026", "average": "80.5", "result": "جيد جداً"},
+    ),
+    "شهادة": (
+        "معهد الأفق للتدريب المهني شهادة إتمام يشهد المعهد بأن المتدرب سلمى عثمان إدريس البشير قد أكملت بنجاح برنامج "
+        "إدارة قواعد البيانات بتقدير: ممتاز سنة التخرج: 2025 رقم الشهادة: 117 التوقيع: معهد الأفق ختم",
+        {"name": "سلمى عثمان إدريس البشير", "program": "إدارة قواعد البيانات", "year": "2025", "grade": "ممتاز",
+         "serial": "117"},
+    ),
+    "ملف موظف": (
+        "شركة المدار للخدمات بيانات موظف الاسم طارق محجوب عبد الله الرقم الوظيفي 1187 المسمى الوظيفي محاسب أول الإدارة "
+        "المالية تاريخ التعيين 01/03/2019 الهاتف 0912207764 المؤهل بكالوريوس محاسبة الراتب الأساسي 185,000",
+        {"name": "طارق محجوب عبد الله", "employee_id": "1187", "job": "محاسب أول", "department": "المالية",
+         "start_date": "2019-03-01", "phone": "0912207764"},
+    ),
+    "إشعار تحويل": (
+        "تمت العملية بنجاح 125,000.00 جنيه رقم العملية 20260713358 التاريخ والوقت 13/01/2026 10:42 ص من حساب سلمى "
+        "عثمان إدريس إلى حساب كلية الواحة للعلوم رقم الحساب 0045-7781-02 المبلغ 125,000.00 جنيه التعليق رسوم الفصل",
+        {"reference": "20260713358", "amount": "125000", "date": "2026-01-13", "payer": "سلمى عثمان إدريس"},
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", PAPERS)
+def test_ordinary_papers(desk, send, kind):  # noqa: F811
+    text, expected = PAPERS[kind]
+    document = send(text, ok=False)
+    assert document["template"] and document["template"]["name"] == kind
+    assert values(document) == expected
+    assert not [f["flag"] for f in document["record"]["fields"] if f["flag"]]
+
+
+def test_a_certificate_with_the_name_on_its_own_line(desk, send):  # noqa: F811
+    text = "شهادة إتمام\nيشهد المعهد بأن المتدرب\nسلمى عثمان إدريس\nقد أكملت بنجاح برنامج المحاسبة\nسنة التخرج: 2025"
+    found = values(send(text, ok=False))
+    assert (found["name"], found["program"]) == ("سلمى عثمان إدريس", "المحاسبة")
+
+
+def test_a_number_that_continues_is_not_cut_short(desk, send):  # noqa: F811
+    form = send("استمارة تسجيل\nالاسم: هبة علي\nالرقم الوطني: 119-004 (غير واضح)\nالهاتف: 0912 345 678 منزل", ok=False)
+    flags = {f["key"]: (f["value"], bool(f["flag"])) for f in form["record"]["fields"]}
+    assert flags["national_id"] == ("119-004 (غير واضح)", True)  # a person decides; "119" would be a wrong number
+    assert flags["phone"][1] is False and flags["phone"][0].replace(" ", "") == "0912345678"
+
+
+def test_the_engine_s_markdown_becomes_plain_lines(desk, send):  # noqa: F811
+    from reading.engine import tidy
+
+    raw = (
+        "**مؤسسة الركن**\n\n# فاتورة مبيعات\nفاتورة رقم: 3308 **التاريخ:** 22/11/2025\n<table>\n<thead>\n"
+        "<tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr>\n</thead>\n"
+        "<tr><td>ورق A4</td><td>20</td><td>9,500</td><td>190,000</td></tr>\n"
+        "<tr><td>حبر</td><td>4</td><td>42,000</td><td>168,000</td></tr>\n"
+        '<tr><td colspan="3">الإجمالي</td><td>358,000</td></tr></table>\n![ختم](x.png)\nأ &lt; ب'
+    )
+    text = tidy(raw)
+    assert text.split("\n") == [
+        "مؤسسة الركن", "فاتورة مبيعات", "فاتورة رقم: 3308 التاريخ: 22/11/2025", "الصنف | الكمية | السعر | الإجمالي",
+        "ورق A4 | 20 | 9,500 | 190,000", "حبر | 4 | 42,000 | 168,000", "الإجمالي | 358,000", "أ < ب",
+    ]  # fmt: skip
+    assert tidy("التوقيع:\n<img>image here</img>\nختم") == "التوقيع:\nختم"
+    assert tidy("| أ | ب |\n|---|---|\n| 1 | 2 |") == "أ | ب\n1 | 2"
+    invoice = values(send(text, ok=False))
+    assert invoice["total"] == "358000" and invoice["date"] == "2025-11-22" and invoice["items"].count("name") == 2
+
+
+def test_an_unedited_copy_learns_new_words_and_an_edited_one_does_not():
+    from documents.models import ExtractionTemplate, TemplateField
+    from documents.ready import with_new_words
+
+    def words(version):
+        copy = ExtractionTemplate(ready="certificate", version=version)
+        return with_new_words(copy, [TemplateField(key="grade", label="التقدير", words=["التقدير"])])[0].words
+
+    assert "بتقدير" in words(1)
+    assert words(2) == ["التقدير"]
