@@ -20,6 +20,7 @@ from reading.engine import Unreadable, engines
 from reading.images import prepare
 
 from . import fields as rules
+from . import letters
 from .models import Batch, Document, ExtractionRecord, FieldValue, Page, TemplateField
 from .ready import ENDS, KNOWN_LABELS, SENTENCE, with_new_words
 
@@ -171,6 +172,18 @@ def extract(text: str, wanted: list[TemplateField]) -> dict[str, tuple[str, bool
     return out
 
 
+def read_fields(text: str, wanted: list[TemplateField], ready: str) -> dict[str, tuple[str, bool, bool]]:
+    """Each field's value, whether it fits its type, and whether it is only a guess."""
+    out = {key: (raw, fit, False) for key, (raw, fit) in extract(text, wanted).items()}
+    if ready == "letter":
+        for key, part in letters.read(text).items():
+            f = next((f for f in wanted if f.key == key), None)
+            if f:
+                fit = not rules.broken(f.type, f.rules, rules.normal(f.type, part.text))
+                out[key] = (part.text[: rules.MAX_VALUE], fit, not part.sure)
+    return out
+
+
 def _keep(page: Page, *names: str) -> None:
     """Each step is kept as it is done, so another try goes on from there. Nothing is written once the document
     is finished, or when another worker has taken it."""
@@ -238,23 +251,24 @@ def values_of(template, pages: list[Page]) -> tuple[int | None, list[FieldValue]
         wanted = with_new_words(
             template, list(TemplateField.objects.filter(template=template, template_version=version))
         )
-        first: dict[str, tuple[str, bool, int | None]] = {f.key: ("", False, None) for f in wanted}
+        first: dict[str, tuple[str, bool, bool, int | None]] = {f.key: ("", False, False, None) for f in wanted}
         other = {f.key: "" for f in wanted}
         for number, (text, second) in enumerate(texts, 1):  # the first page that has a fitting value gives it
-            for key, (raw, fit) in extract(text, wanted).items():
-                if raw and (not first[key][0] or fit and not first[key][1]):
-                    first[key] = (raw, fit, number)
-            for key, (raw, fit) in extract(second, wanted).items() if second else ():
+            for key, (raw, fit, guess) in read_fields(text, wanted, template.ready).items():
+                had, fitted, guessed, _ = first[key]
+                if raw and (not had or fit and (not fitted or guessed and not guess)):
+                    first[key] = (raw, fit, guess, number)
+            for key, (raw, fit, _) in read_fields(second, wanted, template.ready).items() if second else ():
                 if fit and not other[key]:
                     other[key] = raw
         now = {f.key: rules.normal(f.type, first[f.key][0]) for f in wanted}
         broken = rules.flags(wanted, now)
         values = []
         for f in wanted:
-            raw, _, number = first[f.key]
+            raw, _, guess, number = first[f.key]
             differs = bool(other[f.key]) and rules.normal(f.type, other[f.key]) != now[f.key]
             mixed = number in pictures and rules.mixed_number(f.type, now[f.key])
-            doubt = "engines_differ" if differs else "mixed" if mixed else ""
+            doubt = "engines_differ" if differs else "mixed" if mixed else "guess" if guess else ""
             flag = "not_read" if not raw else broken.get(f.key) or doubt
             values.append(
                 FieldValue(position=f.position, key=f.key, label=f.label, type=f.type, page=number, read_value=raw,

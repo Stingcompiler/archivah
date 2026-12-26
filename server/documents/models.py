@@ -168,6 +168,7 @@ class FieldValue(TenantModel):
         LOW_SCORE = "low_score"
         SUM = "sum"  # the items do not add up to the total
         MIXED = "mixed"  # letters and digits in one number, read from a picture: its parts may have changed places
+        GUESS = "guess"  # likely, and nothing on the paper names it: the sender is taken from the letterhead
 
     record = models.ForeignKey(ExtractionRecord, on_delete=models.PROTECT, related_name="fields")
     position = models.PositiveSmallIntegerField()

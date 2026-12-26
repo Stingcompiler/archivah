@@ -59,6 +59,7 @@ export const flags: Record<DocField["flag"], [Tone, string]> = {
   low_score: ["warn", "قراءة ضعيفة"],
   sum: ["warn", "لا يساوي مجموع الأصناف"],
   mixed: ["warn", "طابق ترتيبه مع الورقة"],
+  guess: ["warn", "مقترح، تأكد منه"],
 };
 
 /** What to say of a value with nothing against it. Where nothing was read, a person typed it or left it empty. */

@@ -86,12 +86,17 @@ def mixed_number(kind: str, value: str) -> bool:
     return bool(letters) and any(c.isdigit() for c in value)
 
 
+HIJRI = re.compile(r"[\d/.\-]*\d\s*ه(?:ـ+)?(?!\w)")
+
+
 def as_date(text: str) -> date | None:
-    text = latin_digits(text).strip()
+    """A Hijri date is no date here: read as it stands, 1447 would be a year long gone."""
+    text = HIJRI.sub(" ", latin_digits(text)).strip()
     try:
-        return date.fromisoformat(text)
+        found = date.fromisoformat(text)
     except ValueError:
-        return parse_date(text)
+        found = parse_date(text)
+    return found if found and found.year >= 1800 else None
 
 
 def items(text: str) -> list[dict] | None:

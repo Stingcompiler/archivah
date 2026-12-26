@@ -485,3 +485,102 @@ def test_what_counts_as_a_number_of_letters_and_digits():
         v for v in plain if mixed_number("text", v)
     ] == []
     assert not mixed_number("date", "5-Oct-2025") and not mixed_number("items", "A4")
+
+
+# ------------------------------------------------------------------- letters
+
+# As the real engine wrote made-up letters, photographed on a desk.
+LETTERS = {
+    "to whom it may concern": (
+        "كلية الواحة للعلوم\nمكتب المسجل\nالرقم: ك و/م/214\nالتاريخ: 5 أكتوبر 2025\nإلى من يهمه الأمر\n"
+        "تشهد كلية الواحة للعلوم بأن الطالب ياسر كمال النور أحمد مقيد بالكلية في العام الدراسي 2025/2026.\n"
+        "وتفضلوا بقبول فائق الاحترام والتقدير،\nالمسجل\nالتوقيع:",
+        ("كلية الواحة للعلوم، مكتب المسجل", "2025-10-05", "إلى من يهمه الأمر", "ياسر كمال النور أحمد"),
+        {"sender", "subject"},
+    ),
+    "a memo": (
+        "شركة المدار للخدمات\nإدارة الموارد البشرية\nالتاريخ: 12/11/2025\nإلى: السيد مدير الإدارة المالية\n"
+        "من: إدارة الموارد البشرية\nالموضوع: إجازة سنوية\nالسلام عليكم ورحمة الله وبركاته،\n"
+        "نفيدكم بأنه تمت الموافقة على منح الموظف/ طارق محجوب عبد الله إجازة سنوية اعتباراً من 01/12/2025.",
+        ("إدارة الموارد البشرية", "2025-11-12", "إجازة سنوية", "طارق محجوب عبد الله"),
+        set(),
+    ),
+    "a date with no label": (
+        "بسم الله الرحمن الرحيم\nمستشفى الشفاء التخصصي\nالخرطوم في: 20/08/2025م\nإفادة عمل\nتفيد إدارة المستشفى بأن "
+        "السيدة/ هدى سليمان الأمين تعمل لدينا منذ 01/02/2018 وحتى تاريخه.\nوتفضلوا بقبول فائق الاحترام،",
+        ("مستشفى الشفاء التخصصي", "2025-08-20", "إفادة عمل", "هدى سليمان الأمين"),
+        {"sender", "date", "subject"},
+    ),
+    "a Hijri date beside the other": (
+        "جمهورية السودان\nوزارة التعليم العالي\nالتاريخ: 19/4/1447هـ\nالموافق: 11/10/2025م\nالسيد/ مسجل كلية الواحة\n"
+        "تحية طيبة وبعد،\nالموضوع: قبول الطالبة سلمى عثمان إدريس\nنفيد بقبول الطالبة/ سلمى عثمان إدريس البشير بكليتكم.",
+        ("وزارة التعليم العالي", "2025-10-11", "قبول الطالبة سلمى عثمان إدريس", "سلمى عثمان إدريس البشير"),
+        {"sender"},
+    ),
+    "a request": (
+        "السيد/ عميد كلية الواحة للعلوم\nالمحترم\nالسلام عليكم ورحمة الله،\nالموضوع: طلب تأجيل امتحان\nأنا الطالب مازن "
+        "الفاتح حسن، الرقم الجامعي 2023-0177، أرجو الموافقة.\nمقدم الطلب: مازن الفاتح حسن\nالتاريخ: 03/01/2026",
+        ("مازن الفاتح حسن", "2026-01-03", "طلب تأجيل امتحان", "مازن الفاتح حسن"),
+        set(),
+    ),
+    "about nobody": (
+        "معهد الأفق للتدريب المهني\nالتاريخ: 2025/12/01\nتعميم رقم (7)\nإلى: جميع منسوبي المعهد\n"
+        "الموضوع: مواعيد العمل\nتحية طيبة وبعد،\nنفيدكم بأن الدوام يبدأ الساعة الثامنة صباحاً.",
+        ("معهد الأفق للتدريب المهني", "2025-12-01", "مواعيد العمل", ""),
+        {"sender"},
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", LETTERS)
+def test_official_letters(desk, send, kind):  # noqa: F811
+    text, expected, guessed = LETTERS[kind]
+    letter = send(text, ok=False)
+    assert letter["template"] and letter["template"]["name"] == "خطاب رسمي"
+    found = values(letter)
+    assert tuple(found[k] for k in ("sender", "date", "subject", "name")) == expected
+    flags = {f["key"]: f["flag"] for f in letter["record"]["fields"] if f["flag"]}
+    assert flags == {k: "guess" for k in guessed} | ({} if expected[3] else {"name": "not_read"})
+
+
+def test_a_letter_joins_the_file_of_whom_it_is_about(desk, send):  # noqa: F811
+    form = send(FORM.format(**(AMAL | {"name": "ياسر كمال النور أحمد"})))
+    letter = send(LETTERS["to whom it may concern"][0])
+    # A name alone is a suggestion, as with any paper that has no number.
+    filing = file_of(desk, letter)
+    assert filing["state"] == "waiting" and str(file_of(desk, form)["subject"]["id"]) in str(filing)
+    # Approving is a person's yes to what was suggested.
+    assert not [f for f in letter["record"]["fields"] if f["flag"]]
+
+
+def test_whom_a_letter_is_about():
+    from documents.letters import read
+
+    def name(text):
+        part = read(text).get("name")
+        return part and (part.text, part.sure)
+
+    assert name("السيد/ طارق محجوب عبد الله المحترم") == ("طارق محجوب عبد الله", True)
+    assert name("السيد/ محمد أحمد مدير البنك") == ("محمد أحمد", True)
+    assert name("السيد/ مدير بنك الواحة") is None and name("تقرر أن الموظف الذي يتأخر يُنذر") is None
+    assert name("منح الموظف/ عمر صالح مبلغ ألف جنيه مكافأة") == ("عمر صالح مبلغ ألف", False)  # nothing ends the name
+
+
+def test_a_letter_written_as_one_line():
+    from documents.letters import read
+
+    text = LETTERS["to whom it may concern"][0].replace("\n", " ")
+    found = {k: (p.text, p.sure) for k, p in read(text).items()}
+    assert found["date"] == ("5 أكتوبر 2025", True) and found["name"] == ("ياسر كمال النور أحمد", True)
+    assert found["sender"] == ("كلية الواحة للعلوم مكتب المسجل", False)
+    longer = read(LETTERS["a request"][0].replace("\n", " "))["subject"]
+    assert longer.text.startswith("طلب تأجيل امتحان") and not longer.sure
+
+
+def test_a_hijri_date_is_never_taken_for_the_year_1447():
+    from documents.fields import as_date, broken, normal
+
+    assert as_date("1447/4/19هـ الموافق 11/10/2025م").isoformat() == "2025-10-11"
+    for text in ("19/4/1447", "19/4/1447هـ", "1447-04-19", "19 ربيع الآخر 1447هـ"):
+        assert as_date(text) is None and broken("date", {}, normal("date", text))
+    assert as_date("20/08/2025م").isoformat() == "2025-08-20" and as_date("04/03/1955").year == 1955
