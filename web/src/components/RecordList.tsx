@@ -10,10 +10,10 @@ export function valuesOf(r: FoundRecord) {
     <span key={v.label}>{i > 0 && " · "}{v.label}: <bdi className={v.value.length < 20 ? "whitespace-nowrap" : ""}>{v.value}</bdi></span>));
 }
 
-/** Why a letter was found: nobody checked this text, so it is said to be as read. */
+/** Why a paper was found: nobody checked this text, so it is said to be as read. */
 const Found = ({ r }: { r: FoundRecord }) => r.found && (
   <span className="block break-words text-small font-regular text-ink">
-    من نص الخطاب كما قُرئ{r.found.page > 1 && `، صفحة ${r.found.page}`}: <bdi>{r.found.before}<b>{r.found.word}</b>{r.found.after}</bdi>
+    من نص المستند كما قُرئ{r.found.page > 1 && `، صفحة ${r.found.page}`}: <bdi>{r.found.before}<b>{r.found.word}</b>{r.found.after}</bdi>
   </span>);
 
 export function RecordList({ label, rows }: { label: string; rows: FoundRecord[] }) {

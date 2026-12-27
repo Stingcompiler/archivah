@@ -75,14 +75,17 @@ function useSettled(): boolean {
   return seen;
 }
 
-/** Numbers whose parts the engine may have written in another order. A person compares them, then approves. */
-function CheckNumbers({ numbers, onYes, onClose }: { numbers: [string, string][]; onYes: () => void; onClose: () => void }) {
+/** Numbers whose parts the engine may have written in another order, and a name it only took from the top of the page.
+ *  A person compares them, then approves. */
+function CheckValues({ values, mixed, guessed, onYes, onClose }:
+  { values: [string, string][]; mixed: boolean; guessed: boolean; onYes: () => void; onClose: () => void }) {
   const seen = useSettled();
   return (
-    <Dialog title="طابق الرقم مع الورقة" onClose={onClose}>
-      <p>قد ينعكس ترتيب الحروف والأرقام عند القراءة من الصورة. هل هذا هو المكتوب في الورقة؟</p>
+    <Dialog title={`طابق ${!guessed ? "الرقم" : mixed ? "القيم" : "الاسم"} مع الورقة`} onClose={onClose}>
+      <p>{guessed && "الاسم اقترحته المنصة من أعلى الورقة، وقد تخطئ في قراءة المزخرف منه. "}
+        {mixed && "قد ينعكس ترتيب الحروف والأرقام عند القراءة من الصورة. "}هل هذا هو المكتوب في الورقة؟</p>
       <dl className="flex flex-col gap-3">
-        {numbers.map(([label, value]) => (
+        {values.map(([label, value]) => (
           <div key={label}><dt className="text-small text-ink-muted">{label}</dt>
             <dd className="break-words text-heading font-bold"><bdi>{value}</bdi></dd></div>))}
       </dl>
@@ -159,8 +162,9 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
   });
   const shown = doc.pages.find((p) => p.number === page);
 
-  const toCheck = fields.filter((f) => flagOf(f) === "mixed");
-  /** Back to the first number that waits for a look, on the page it was read from. */
+  const isGuess = (f: DocField) => flagOf(f) === "guess" && Boolean(rules?.fields.find((t) => t.key === f.key)?.rules.required);
+  const toCheck = fields.filter((f) => flagOf(f) === "mixed" || isGuess(f));
+  /** Back to the first value that waits for a look, on the page it was read from. */
   function correct() {
     const [first] = toCheck;
     setChecking(false);
@@ -259,7 +263,8 @@ function Editor({ doc, session, before }: { doc: Doc; session: SessionInfo; befo
         </footer>
       )}
       {checking && (
-        <CheckNumbers numbers={toCheck.map((f) => [f.label, values[f.key] ?? ""])} onClose={correct}
+        <CheckValues values={toCheck.map((f) => [f.label, values[f.key] ?? ""])} onClose={correct}
+          guessed={toCheck.some(isGuess)} mixed={!toCheck.every(isGuess)}
           onYes={() => { setChecking(false); void decide("approved", true); }} />)}
       {rejecting && (
         <Confirm title="رفض المستند" action="رفض" danger onClose={() => setRejecting(false)} error={error}
