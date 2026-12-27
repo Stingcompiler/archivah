@@ -1,5 +1,7 @@
 """Papers sent unsorted: each gets its type, and those of one person come together. Doubt waits for a person."""
 
+from urllib.parse import quote
+
 import pytest
 
 from core.invariants import run
@@ -8,7 +10,7 @@ from core.tenancy import tenant_context
 from documents import filing
 from documents.models import ExtractionTemplate, FieldValue, Identifier, Subject
 
-from .conftest import op
+from .conftest import Client, op
 from .test_documents import approve, desk, engines, photo, seen  # noqa: F401  (fixtures)
 from .test_payments import CREDITS  # noqa: F401
 
@@ -551,6 +553,38 @@ def test_a_letter_joins_the_file_of_whom_it_is_about(desk, send):  # noqa: F811
     assert filing["state"] == "waiting" and str(file_of(desk, form)["subject"]["id"]) in str(filing)
     # Approving is a person's yes to what was suggested.
     assert not [f for f in letter["record"]["fields"] if f["flag"]]
+
+
+def test_a_letter_is_found_by_its_whole_text(desk, send):  # noqa: F811
+    letter = send(LETTERS["a memo"][0], note="-")
+    send(FORM.format(**AMAL) + "\nملاحظة: على منح الدراسة", note="-")
+
+    def search(words, who=desk):
+        return who.ask("get", f"records?q={quote(words)}")["records"]
+
+    # In none of its four fields, over two words, and spelled as people type it.
+    for words in ("اعتبارا", "منح", "الموافقه على", "اعتِباراً", "٠١/١٢/٢٠٢٥", "طارق منح"):
+        assert [r["document_id"] for r in search(words)] == [letter["id"]], words
+    found = search("الموافقه")[0]["found"]
+    assert found["word"] == "الموافقة" and found["page"] == 1
+    assert found["before"].endswith("نفيدكم بأنه تمت ") and found["after"].startswith(" على منح الموظف/ طارق")
+    assert search("عتبار")[0]["found"]["word"] == "اعتباراً"  # shown as a whole word
+    # A word in a field needs no explaining, and one that is nowhere finds nothing.
+    assert search("اداره البشريه")[0]["found"] is None and search("اعتبارا منطاد") == []
+    # Signs are only signs.
+    assert search("الموظف/")[0]["found"] and search(".*") == [] == search("(") == search("[ا")
+
+    # A client system is answered from what a person approved, and from nothing else (I8).
+    system = Client()
+    made = desk.ask("post", "keys", {"name": "x", "can_read_documents": True}, 201)
+    system.credentials(HTTP_AUTHORIZATION=f"Bearer {made['key']}")
+    assert search("اعتبارا", system) == []
+    assert len(search("طارق", system)) == 1 and "found" not in search("طارق", system)[0]
+
+
+def test_only_approved_letters_are_found(desk, send):  # noqa: F811
+    send(LETTERS["a memo"][0], ok=False)
+    assert desk.ask("get", f"records?q={quote('اعتبارا')}")["records"] == []
 
 
 def test_whom_a_letter_is_about():

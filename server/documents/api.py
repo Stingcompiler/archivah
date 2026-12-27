@@ -22,17 +22,15 @@ from core.paging import page
 from core.public import PublicReadThrottle
 from core.tenancy import enter_tenant, leave_tenant
 from core.tenant_view import TenantView
-from core.text import latin_digits
 from links.keys import KeyThrottle
 
-from . import exports, filing, types, work
+from . import exports, filing, search, types, work
 from .fields import RuleData
 from .models import (
     Batch,
     Document,
     ExtractionRecord,
     ExtractionTemplate,
-    FieldValue,
     Identifier,
     Subject,
     TemplateField,
@@ -418,29 +416,30 @@ class ExportDocument(DocumentsView):
 
 
 class Archive(RecordsView):
-    """Approved records, by any word in them (WORK_ORDER 7.3)."""
+    """Approved records, by any word in them, and letters by their whole text (WORK_ORDER 7.3)."""
 
     roles = WRITERS | READERS | {API}
 
     def get(self, request):
         ask = request.query_params
         rows = ExtractionRecord.objects.filter(status=ExtractionRecord.Status.APPROVED)
-        for word in ask.get("q", "").split()[:6]:
-            values = FieldValue.objects.filter(record=OuterRef("id"))
-            found = Q(value__icontains=word) | Q(value__icontains=latin_digits(word))
-            rows = rows.filter(Q(Exists(values.filter(found))) | Q(document__external_ref=word))
+        # A client system gets what a person approved, so it is not answered from the text nobody checked.
+        self.asked = search.words(ask.get("q", ""))
+        rows = search.matching(rows, self.asked, whole_text=not self.actor.key)
         if ref := ask.get("external_ref"):
             rows = rows.filter(document__external_ref=ref)
         if re.fullmatch(UUID, ask.get("template_id", "")):
             rows = rows.filter(document__template=ask["template_id"])
         rows = rows.select_related("document__batch", "document__template").prefetch_related("fields").order_by("-id")
+        if self.asked and not self.actor.key:
+            rows = rows.prefetch_related("document__pages")
         return Response(page(request, rows, self.describe, "records"))
 
     def describe(self, record: ExtractionRecord) -> dict:
         body = work.describe_approved(record)
         if self.actor.key:
             return body
-        return describe_found(record)
+        return describe_found(record) | {"found": search.found_in_text(record, self.asked)}
 
 
 def describe_found(record: ExtractionRecord) -> dict:

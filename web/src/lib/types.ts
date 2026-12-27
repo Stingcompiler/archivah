@@ -4,7 +4,9 @@ export interface Payer { id: string; external_id: string; name: string; phone: s
 export interface BankRow { id: string; account_id: string; date: string; description: string; reference: string; credit: number; free: number }
 /** One approved record in a list. */
 export interface FoundRecord { document_id: string; number: number; batch: string; template: string | null; external_ref: string;
-                               approved_at: string; values: { label: string; value: string }[] }
+                               approved_at: string; values: { label: string; value: string }[];
+                               /** Where a letter's own text has the word, when none of its values does. */
+                               found?: { page: number; before: string; word: string; after: string } | null }
 /** The file of one person. */
 export interface Subject { id: string; name: string; documents: number; types: string[]; numbers: { label: string; value: string }[] }
 export interface PaymentRow { id: string; number: number; amount: number; currency: string; paid_on: string; reference: string;
