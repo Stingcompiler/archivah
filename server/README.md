@@ -62,7 +62,7 @@ uv run python manage.py check_invariants                        # انكسار �
 
 ## المراقبة
 
-أمر واحد يفحص الخادم ويخبر من يشغّله بما تغيّر. يشغّله cron كل خمس دقائق لا العمال، لأنهم مما يُراقَب:
+أمر واحد يفحص الخادم ويخبر من يشغّله بما تغيّر. يُشغَّل كل خمس دقائق من خارج العمال، لأنهم مما يُراقَب. مع `deploy/` يتولى ذلك `release.sh alerts on`، ومن دونه cron:
 
 ```
 */5 * * * *  set -a; . /etc/archivah.env; cd /srv/archivah/server && uv run python manage.py watch
@@ -70,7 +70,7 @@ uv run python manage.py check_invariants                        # انكسار �
 
 | الإعداد | المعنى |
 |---|---|
-| `ARCHIVAH_ALERT_EMAILS` | عناوين بريد تفصلها فواصل. معها `ARCHIVAH_SMTP_HOST` و `_PORT` و `_USER` و `_PASSWORD` و `_FROM` |
+| `ARCHIVAH_ALERT_EMAILS` | عناوين بريد تفصلها فواصل. معها `ARCHIVAH_SMTP_HOST` و `_PORT` و `_USER` و `_PASSWORD` و `_FROM`. المنفذ 465 يبدأ مشفّراً، وغيره يطلب STARTTLS |
 | `ARCHIVAH_ALERT_URL` | عنوان يستقبل `{"text": "…"}` كما في Slack و Mattermost |
 | `ARCHIVAH_HEARTBEAT_URL` | عنوان في خدمة خارجية يُستدعى بعد كل فحص، وهي تنبّهك حين ينقطع |
 | `ARCHIVAH_WATCH_STATE` | ملف يحفظ ما أُبلغ عنه. الافتراضي `.local/watch.json` |

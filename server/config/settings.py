@@ -117,15 +117,18 @@ WATCH = {
     "STATE": Path(os.environ.get("ARCHIVAH_WATCH_STATE", str(BASE_DIR.parent / ".local" / "watch.json"))),
 }
 DEFAULT_FROM_EMAIL = os.environ.get("ARCHIVAH_SMTP_FROM", "archivah@localhost")
+SMTP_PORT = int(os.environ.get("ARCHIVAH_SMTP_PORT", "587"))
 MAILERS = {
     "default": {
         "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         "OPTIONS": {
             "host": os.environ.get("ARCHIVAH_SMTP_HOST", "localhost"),
-            "port": int(os.environ.get("ARCHIVAH_SMTP_PORT", "587")),
+            "port": SMTP_PORT,
             "username": os.environ.get("ARCHIVAH_SMTP_USER", ""),
             "password": os.environ.get("ARCHIVAH_SMTP_PASSWORD", ""),
-            "use_tls": os.environ.get("ARCHIVAH_SMTP_TLS", "1") == "1",
+            # Port 465 speaks TLS from its first word. The others begin plain and are asked to change.
+            "use_ssl": SMTP_PORT == 465,
+            "use_tls": SMTP_PORT != 465 and os.environ.get("ARCHIVAH_SMTP_TLS", "1") == "1",
             "timeout": 10,
         },
     }
