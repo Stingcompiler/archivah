@@ -416,7 +416,7 @@ class ExportDocument(DocumentsView):
 
 
 class Archive(RecordsView):
-    """Approved records, by any word in them, and letters by their whole text (WORK_ORDER 7.3)."""
+    """Approved records, by any word in them or in the text of the paper (WORK_ORDER 7.3)."""
 
     roles = WRITERS | READERS | {API}
 
@@ -424,14 +424,15 @@ class Archive(RecordsView):
         ask = request.query_params
         rows = ExtractionRecord.objects.filter(status=ExtractionRecord.Status.APPROVED)
         # A client system gets what a person approved, so it is not answered from the text nobody checked.
-        self.asked = search.words(ask.get("q", ""))
-        rows = search.matching(rows, self.asked, whole_text=not self.actor.key)
+        person = not self.actor.key
+        self.asked = search.words(ask.get("q", ""), whole_text=person)
+        rows = search.matching(rows, self.asked, whole_text=person)
         if ref := ask.get("external_ref"):
             rows = rows.filter(document__external_ref=ref)
         if re.fullmatch(UUID, ask.get("template_id", "")):
             rows = rows.filter(document__template=ask["template_id"])
         rows = rows.select_related("document__batch", "document__template").prefetch_related("fields").order_by("-id")
-        if self.asked and not self.actor.key:
+        if self.asked and person:
             rows = rows.prefetch_related("document__pages")
         return Response(page(request, rows, self.describe, "records"))
 

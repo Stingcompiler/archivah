@@ -177,7 +177,7 @@ test("خطاب رسمي يُعرف، والمقترح من ترويسته يُم
     await phone.getByRole("button", { name: "بحث" }).click();
   };
   await search("مقيده بالمعهد");
-  await expect(list(phone, "السجلات")).toContainText("من نص الخطاب كما قُرئ:");
+  await expect(list(phone, "السجلات")).toContainText("من نص المستند كما قُرئ:");
   await expect(list(phone, "السجلات").locator("b:visible")).toHaveText("مقيدة");
   await look(phone, "archive-letter-text");
   await phone.setViewportSize(desktop.viewport);
@@ -185,7 +185,47 @@ test("خطاب رسمي يُعرف، والمقترح من ترويسته يُم
   await look(phone, "archive-letter-text-desktop");
   await search("إفادة"); // it is in a field, so nothing more is said
   await expect(list(phone, "السجلات")).toContainText("إفادة حضور");
-  await expect(phone.getByText("من نص الخطاب")).toHaveCount(0);
+  await expect(phone.getByText("من نص المستند")).toHaveCount(0);
   await search("المنطاد");
   await expect(phone.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
+});
+
+test("مورّد مقترح من أعلى الفاتورة يُسأل عنه قبل الاعتماد، والفاتورة تُوجد بنصها", async ({ browser }) => {
+  const [desk] = await open(browser, "layla", { ...desktop }, undefined, "/documents/");
+  await desk.getByLabel("اختيار ملفات").setInputFiles(image("فاتورة", await picture(browser, ["مكتبة الركن", "فاتورة رقم: 3308"], { width: 1000, height: 900 })));
+  await expect(desk).toHaveURL(/\/documents\/batch\//);
+  await expect(row(desk, "فاتورة")).toHaveCount(1, { timeout: 30_000 });
+  await row(desk, "فاتورة").getByRole("link").first().click();
+  await expect(field(desk, "supplier").getByLabel(/المورّد/)).toHaveValue("مكتبة الركن");
+  await expect(field(desk, "supplier").getByText("مقترح، تأكد منه")).toBeVisible();
+  await press(desk);
+  const question = desk.getByRole("dialog", { name: "طابق الاسم مع الورقة" });
+  await expect(question).toContainText("مكتبة الركن");
+  await look(desk, "review-check-supplier-desktop");
+  await question.getByRole("button", { name: "أرجع إلى الورقة" }).click();
+  await field(desk, "supplier").getByLabel(/المورّد/).fill("مكتبة الركن الحديثة");
+  await approve(desk); // corrected by a person: nothing to ask
+  await desk.goto("/archive/?list=records");
+  const search = async (words: string) => {
+    await desk.getByLabel(/^بحث بأي كلمة/).fill(words);
+    await desk.getByRole("button", { name: "بحث" }).click();
+  };
+  await search("شاحنه");
+  await expect(list(desk, "السجلات")).toContainText("من نص المستند كما قُرئ:");
+  await expect(list(desk, "السجلات").locator("b:visible")).toHaveText("بشاحنة");
+  await search("التوقيع");
+  await expect(desk.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
+});
+
+test("قوائم الأرشيف تتبدل فوراً ولو لم تصل ملفات الصفحات بعد", async ({ browser }) => {
+  const [desk] = await open(browser, "layla", { ...desktop, serviceWorkers: "block" }, undefined, "/documents/");
+  await desk.route(/\.txt(\?|$)/, () => {}); // a weak network: these never come
+  await desk.goto("/archive/");
+  await desk.getByRole("button", { name: "كل السجلات" }).click();
+  await expect(desk.getByLabel(/^بحث بأي كلمة/)).toBeVisible();
+  await expect(desk).toHaveURL(/\/archive\/\?list=records$/);
+  await desk.reload(); // the address holds the list
+  await expect(desk.getByLabel(/^بحث بأي كلمة/)).toBeVisible();
+  await desk.getByRole("button", { name: "ملفات الأشخاص" }).click();
+  await expect(desk.getByLabel("بحث باسم صاحب الملف أو رقمه")).toBeVisible();
 });

@@ -557,7 +557,7 @@ def test_a_letter_joins_the_file_of_whom_it_is_about(desk, send):  # noqa: F811
 
 def test_a_letter_is_found_by_its_whole_text(desk, send):  # noqa: F811
     letter = send(LETTERS["a memo"][0], note="-")
-    send(FORM.format(**AMAL) + "\nملاحظة: على منح الدراسة", note="-")
+    send(FORM.format(**AMAL), note="-")
 
     def search(words, who=desk):
         return who.ask("get", f"records?q={quote(words)}")["records"]
@@ -580,6 +580,40 @@ def test_a_letter_is_found_by_its_whole_text(desk, send):  # noqa: F811
     system.credentials(HTTP_AUTHORIZATION=f"Bearer {made['key']}")
     assert search("اعتبارا", system) == []
     assert len(search("طارق", system)) == 1 and "found" not in search("طارق", system)[0]
+
+
+def test_any_paper_is_found_by_its_text_and_not_by_what_all_have(desk, send):  # noqa: F811
+    form = send(FORM.format(**AMAL) + "\nملاحظة: محولة من فرع الأبيض\nالتوقيع: سكرتارية القبول", note="-")
+    send(FORM.format(**AMAL | {"name": "هند بكري", "national": "22900423311", "phone": "0923456789"}), note="-")
+    plain = send("كتاب قديم عن الأبيض", ok=False)
+    desk.push(op("document.review", plain["id"], fields_seen=seen(plain, **{"page-1": "كتاب عن الأبيض"}),
+                 decision="approved"))  # fmt: skip
+
+    def search(words):
+        return desk.ask("get", f"records?q={quote(words)}")["records"]
+
+    [found] = search("سكرتاريه")
+    assert found["document_id"] == form["id"] and found["found"]["word"] == "سكرتارية"
+    assert len(search("الابيض")) == 2 and len(search("محولة الابيض")) == 1
+    # Printed on every such paper: the names of the fields, the title, and where to sign.
+    for word in ("الاسم", "الوطنى", "استمارة", "التوقيع", "برنامج"):
+        assert search(word) == [], word
+    assert len(search("المحاسبة")) == 2 and not search("المحاسبة")[0]["found"]  # a value is a value
+    assert search("قديم") == []  # a person took it out of the text
+
+
+def test_the_names_of_an_organisation_s_own_fields_are_not_looked_for(desk, engines):  # noqa: F811
+    fields = [{"key": "a", "label": "رقم الصهريج", "type": "text", "words": ["الصهريج", "حمولة"], "rules": {}},
+              {"key": "b", "label": "السائق", "type": "text", "words": ["السائق"], "rules": {}}]  # fmt: skip
+    made = desk.ask("post", "templates", {"name": "إذن خروج", "fields": fields}, 201)
+    engines[0].say = lambda n: "إذن خروج\nالصهريج: 77\nالسائق: عوض\nالبوابة الشمالية حمولة كاملة"
+    batch = desk.ask("post", "batches", {"name": "x", "template_id": made["id"]}, 201)["id"]
+    approve(desk, desk.see(desk.add(batch)))
+
+    def search(words):
+        return len(desk.ask("get", f"records?q={quote(words)}")["records"])
+
+    assert [search(w) for w in ("الشمالية", "عوض", "الصهريج", "حمولة", "إذن")] == [1, 1, 0, 0, 0]
 
 
 def test_only_approved_letters_are_found(desk, send):  # noqa: F811
@@ -618,3 +652,44 @@ def test_a_hijri_date_is_never_taken_for_the_year_1447():
     for text in ("19/4/1447", "19/4/1447هـ", "1447-04-19", "19 ربيع الآخر 1447هـ"):
         assert as_date(text) is None and broken("date", {}, normal("date", text))
     assert as_date("20/08/2025م").isoformat() == "2025-08-20" and as_date("04/03/1955").year == 1955
+
+
+# ------------------------------------------------------------- who sent an invoice
+
+ITEMS = "الصنف | الكمية | السعر | الإجمالي\nورق | 2 | 5 | 10\nالإجمالي | 10"
+
+
+def test_the_name_at_the_top_of_an_invoice_is_suggested(desk, send):  # noqa: F811
+    top = "مؤسسة الركن للأدوات المكتبية\nبحري، شارع المعونة\nفاتورة رقم: 3308\nالتاريخ: 22/11/2025\n"
+    paper = send(f"{top}المطلوب من: كلية الواحة\n{ITEMS}", ok=False)
+    [supplier] = [f for f in paper["record"]["fields"] if f["key"] == "supplier"]
+    assert (supplier["value"], supplier["flag"]) == ("مؤسسة الركن للأدوات المكتبية", "guess")
+    # Named by a label, it is read and not guessed.
+    paper = send(f"مجمع الواحة\nفاتورة\nالمورد: مكتبة النيل\nالتاريخ: 01/12/2026\n{ITEMS}", ok=False)
+    [supplier] = [f for f in paper["record"]["fields"] if f["key"] == "supplier"]
+    assert (supplier["value"], supplier["flag"]) == ("مكتبة النيل", "")
+
+
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        ("BASHA HOME\nTEL: 0912\nفاتورة: سبع نقداً", "BASHA HOME"),
+        ("هاتف: 0912345678\nمركز البيان للأجهزة" + "\nسطر" * 7 + "\nفاتورة 12", "مركز البيان للأجهزة"),
+        ("بسم الله الرحمن الرحيم\n0912345678\nمحلات النور\nفاتورة مبيعات", "محلات النور"),
+        ("فاتورة مبيعات\nشركة المدار\nالتاريخ: 1/2/2026", "شركة المدار"),
+        ("INVOICE\nNile Trading Co\nDate: 1/2/2026", "Nile Trading Co"),
+        ("فاتورة\nكلية الواحة\nالتاريخ: 1/2/2026", ""),  # may be the customer
+        ("فاتورة\nالسادة/ شركة المدار\nالتاريخ: 1/2/2026", ""),  # is the customer
+        ("المطلوب من شركة المدار\nفاتورة 7", ""),
+        (f"{ITEMS}\nفاتورة رقم 7", ""),  # begins with the table
+        ("ورق تصوير | 20 | 5 | 100\nحبر | 1 | 5 | 5", ""),  # a second page
+        ("مركز البيان\nبحري\n№ 12001 فاتورة", "مركز البيان"),
+        ("فاتورة\nبيان\nالمطلوب من السيد", ""),
+        ("مؤسسة الركن " * 9 + "\nفاتورة", ""),  # a page written as one line
+        ("", ""),
+    ],
+)
+def test_which_name_is_the_supplier(text, name):
+    from documents.invoices import supplier
+
+    assert supplier(text) == name

@@ -1,7 +1,7 @@
 """Stands in for the reading engine in the browser tests: the same answer format, made-up text, no model.
 
-A tall picture is a transfer receipt, a very wide one a certificate, and one of 10:7 a letter. Any other is a filled
-registration form.
+A tall picture is a transfer receipt, a very wide one a certificate, one of 10:7 a letter, and one of 10:9 an invoice.
+Any other is a filled registration form.
 """
 
 import base64
@@ -18,6 +18,10 @@ LETTER = (
     "معهد الأفق للتدريب\nالتاريخ: 01/12/2025\nالموضوع: إفادة حضور\nالسلام عليكم ورحمة الله،\n"
     "نفيدكم بأن الطالبة نهى سالم التجاني مقيدة بالمعهد.\nوتفضلوا بقبول فائق الاحترام،\n"
 )
+INVOICE = (
+    "مكتبة الركن\nفاتورة رقم: 3308\nالتاريخ: 22/11/2025\nالمطلوب من: كلية الأفق\n"
+    "الصنف | الكمية | السعر | الإجمالي\nدفاتر | 3 | 200 | 600\nالإجمالي | 600\nسلمها المندوب بشاحنة زرقاء\n"
+)
 FORM = "استمارة تسجيل\nالاسم: أمل حسن الطيب\nالرقم الوطني: 11900423311\nتاريخ الميلاد: 04/03/2004\nالبرنامج: المحاسبة\n"
 
 
@@ -26,6 +30,8 @@ def said(shape: float) -> str:
         return RECEIPT
     if shape > 2:
         return CERTIFICATE
+    if 1.05 < shape < 1.2:
+        return INVOICE
     return LETTER if 1.4 < shape < 1.6 else FORM  # the test camera gives 16:9
 
 

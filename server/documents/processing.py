@@ -20,7 +20,7 @@ from reading.engine import Unreadable, engines
 from reading.images import prepare
 
 from . import fields as rules
-from . import letters
+from . import invoices, letters
 from .models import Batch, Document, ExtractionRecord, FieldValue, Page, TemplateField
 from .ready import ENDS, KNOWN_LABELS, SENTENCE, with_new_words
 
@@ -181,6 +181,8 @@ def read_fields(text: str, wanted: list[TemplateField], ready: str) -> dict[str,
             if f:
                 fit = not rules.broken(f.type, f.rules, rules.normal(f.type, part.text))
                 out[key] = (part.text[: rules.MAX_VALUE], fit, not part.sure)
+    if ready == "invoice" and "supplier" in out and not out["supplier"][0] and (name := invoices.supplier(text)):
+        out["supplier"] = (name, True, True)
     return out
 
 
