@@ -15,9 +15,12 @@ from typing import Protocol
 from django.conf import settings
 from PIL import Image
 
+from core.watch import note_reading
+
 MAX_TOKENS = 4096
 WAIT = 600  # seconds. A full page on a server without a graphics card takes minutes
 CARD = 2_400_000  # the model card's size for a whole page
+MEASURED_FROM = 20  # shorter texts say little about the speed
 NARROW = 640  # a long screenshot made narrower than this loses its small letters
 # Asked only to transcribe, the engine writes a page as one line, and nothing tells where a value ends.
 PROMPT = "Convert this page to markdown. Transcribe the Arabic text exactly as written and keep tables and line breaks."
@@ -106,8 +109,16 @@ class LlamaServerEngine:
         request = urllib.request.Request(  # noqa: S310  (the address is the operator's own setting)
             f"{self.url}/v1/chat/completions", json.dumps(body).encode(), {"Content-Type": "application/json"}
         )
-        with urllib.request.urlopen(request, timeout=WAIT) as response:  # noqa: S310
-            answer = json.load(response)["choices"][0]
+        try:
+            with urllib.request.urlopen(request, timeout=WAIT) as response:  # noqa: S310
+                said = json.load(response)
+        except TimeoutError:
+            note_reading(self.name, 0.0)
+            raise
+        timings = said.get("timings") or {}  # llama-server's own. Other servers may give none
+        if timings.get("predicted_n", 0) >= MEASURED_FROM:
+            note_reading(self.name, timings["predicted_per_second"])
+        answer = said["choices"][0]
         text = tidy(re.sub(r"<think>.*?</think>", "", answer["message"]["content"], flags=re.S))
         if answer["finish_reason"] == "length" or stuck(text):
             raise Unreadable
