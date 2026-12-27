@@ -1,5 +1,6 @@
 """Monitoring, checked by breaking things. The backup scripts' part is in test_backup.py."""
 
+import io
 import json
 import threading
 import uuid
@@ -8,15 +9,18 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from django.core import mail
+from django.core.cache import cache
 from django.core.management import CommandError, call_command
 from django.db import DatabaseError, connection, connections
 from django.utils import timezone
+from PIL import Image
 
 from core import jobs, watch
 from core.errors import server_error
 from core.models import Breach, Job, Pulse, SyncOp, pulse
 from core.tasks import sweep
 from core.tenancy import tenant_context
+from reading.engine import Unreadable, engines
 
 from .conftest import op
 
@@ -24,7 +28,7 @@ NOW = timezone.now
 
 
 class Server(HTTPServer):
-    """The site, the chat channel and the heartbeat service, in one."""
+    """The site, the chat channel, the heartbeat service and the reading engine, in one."""
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
@@ -47,7 +51,10 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(b"" if beat else self.server.health)
 
     def do_POST(self):
-        text = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["text"]
+        sent = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if "messages" in sent:  # a page for the reading engine
+            return self.answer(self.server.page.encode())
+        text = sent["text"]
         if "chat" not in self.server.refuse:
             self.server.said.append(text)  # before the answer: the test goes on as soon as it has it
         self.answer()
@@ -224,6 +231,83 @@ def test_a_disk_that_fills(outside, monkeypatch):
 def test_a_queue_server_that_is_down(outside, settings):
     settings.CELERY_BROKER_URL = "redis://127.0.0.1:1/0"
     assert "Redis" in watch.look()[0]["queue"]
+
+
+@pytest.fixture
+def engine(outside, settings):
+    """A reading engine that says how fast it wrote. `write` reads one page at that speed."""
+    settings.ARCHIVAH = settings.ARCHIVAH | {"OCR_URL": outside.url, "OCR_NAME": "test", "OCR_SECOND_URL": ""}
+    picture = io.BytesIO()
+    Image.new("RGB", (60, 40), "white").save(picture, "PNG")
+
+    def write(*speeds, pieces=200, text="نص الصفحة"):
+        for speed in speeds:
+            timings = {"predicted_n": pieces, "predicted_per_second": speed}
+            choice = {"message": {"content": text}, "finish_reason": "stop"}
+            outside.page = json.dumps({"choices": [choice]} | ({"timings": timings} if speed is not None else {}))
+            [reader] = engines(False)
+            reader.read(picture.getvalue())
+
+    return write
+
+
+def test_reading_that_slows_is_told_once_and_then_that_it_is_over(outside, engine, capsys):
+    engine(20, 21, 19)
+    rounds(2)
+    assert outside.said == []
+    engine(1.1)  # one slow page is no news
+    rounds(2)
+    assert outside.said == []
+    engine(1.0, 1.2)
+    rounds(3)
+    [told] = outside.said
+    assert "قراءة الصور بطيئة: يكتب المحرك 1.2 مقطع في الثانية" in told
+    call_command("watch", show=True)
+    assert "reading test: 21.0, 19.0, 1.1, 1.0, 1.2 pieces a second, slow under 7" in capsys.readouterr().out
+    engine(20, 20, 20)
+    rounds()
+    assert len(outside.said) == 2 and "انتهت" in outside.said[1] and "كل شيء يعمل" in outside.said[1]
+
+
+def test_no_reading_lately_is_neither_slow_nor_well(outside, engine):
+    assert watch.look() == ({}, {"slow_reading"})
+    engine(1, 1, 1)
+    rounds(2)
+    assert len(outside.said) == 1
+    cache.clear()  # a day without a page, or the queue server began again
+    rounds(2)
+    assert len(outside.said) == 1
+    engine(20, 20, 20)
+    rounds()
+    assert "انتهت" in outside.said[1]
+
+
+def test_what_says_nothing_about_the_speed(outside, engine, settings, monkeypatch):
+    engine(1, 1, 1, pieces=5)
+    engine(None, None, None)
+    assert watch.reading_speeds() == {"test": []}
+    with pytest.raises(Unreadable):
+        engine(1, text="1" * 40)  # a page that got stuck was still written at some speed
+    assert watch.reading_speeds() == {"test": [1]}
+
+    def never(*args, **kwargs):
+        raise TimeoutError
+
+    with monkeypatch.context() as slow, pytest.raises(TimeoutError):
+        slow.setattr("reading.engine.urllib.request.urlopen", never)
+        engine(20)
+    assert watch.reading_speeds() == {"test": [1, 0.0]}  # so slow that nobody waited for its end
+    settings.ARCHIVAH = settings.ARCHIVAH | {"OCR_URL": ""}
+    assert watch.look() == ({}, set())  # reading is off
+
+
+def test_a_page_is_read_when_its_speed_cannot_be_kept(engine, monkeypatch):
+    def down(*args, **kwargs):
+        raise ConnectionError
+
+    monkeypatch.setattr(cache, "get", down)
+    engine(20)
+    assert "slow_reading" in watch.look()[1]
 
 
 def test_every_job_belongs_to_a_watched_queue():

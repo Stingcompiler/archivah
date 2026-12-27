@@ -7,6 +7,7 @@ off tells nobody: that is what the heartbeat is for, an outside service that com
 import json
 import os
 import shutil
+import statistics
 import time
 import urllib.request
 from collections.abc import Callable
@@ -30,6 +31,10 @@ TIMEOUT = 10
 FAULTS = 5  # server errors in a quarter of an hour
 DISK_SHARE, DISK_BYTES = 0.10, 2 * 1024**3
 REFUSED_SHARE, REFUSED_FROM = 0.25, 20
+# What the engine writes in a second, in its own word pieces. On our server it is 19 to 22 when all is well, and it was
+# 1 when its model did not fit in memory. A busy neighbour takes some of it, and that is no fault.
+READING_SLOW = 7.0
+READINGS, READINGS_FROM, READINGS_KEPT = 5, 3, 24 * 60 * 60
 # A batch of scanned pages takes long to read, and that is no fault.
 LATE = {"default": timedelta(minutes=15), "webhooks": timedelta(minutes=15), "reading": timedelta(hours=2)}
 QUEUES = {"default": "المهام العامة", "webhooks": "الإشعارات الصادرة", "reading": "قراءة الصور"}
@@ -70,6 +75,19 @@ def count_fault() -> None:
 def faults() -> int:
     now = int(time.time()) // _BUCKET
     return sum(cache.get_many([f"faults:{now - n}" for n in range(3)]).values())
+
+
+def note_reading(engine: str, speed: float) -> None:
+    """Keeps the speeds of the last few pages. One page alone proves nothing."""
+    try:
+        cache.set(f"speeds:{engine}", [*cache.get(f"speeds:{engine}", []), speed][-READINGS:], READINGS_KEPT)
+    except Exception:  # noqa: S110  the page matters more than its speed
+        pass
+
+
+def reading_speeds() -> dict[str, list[float]]:
+    names = (settings.ARCHIVAH[f"{which}_NAME"] for which in ("OCR", "OCR_SECOND") if settings.ARCHIVAH[f"{which}_URL"])
+    return {name: cache.get(f"speeds:{name}", []) for name in names}
 
 
 def queues() -> dict[str, tuple[int, timedelta]]:
@@ -116,6 +134,11 @@ def numbers() -> dict[str, str]:
             + (f", oldest {timezone.now() - conflicts['at']}" if conflicts["n"] else "")
         }
         | {"server errors, 15 min": str(faults())}
+        | {
+            f"reading {name}": (", ".join(f"{s:.1f}" for s in speeds) or "nothing in a day")
+            + f" pieces a second, slow under {READING_SLOW:.0f}"
+            for name, speeds in reading_speeds().items()
+        }
         | {
             f"disk {path}": f"{free / 1024**3:.1f} of {all_ / 1024**3:.1f} GB free"
             for path, (free, all_) in disks().items()
@@ -172,6 +195,22 @@ def errors() -> str | None:
     return f"{n} أخطاء في الخادم خلال ربع ساعة. التفاصيل في سجل الخادم." if n >= FAULTS else None
 
 
+def slow_reading() -> str | None:
+    try:
+        measured = reading_speeds()
+    except Exception as why:
+        raise Unknown from why
+    slow = [statistics.median(s) for s in measured.values() if len(s) >= READINGS_FROM]
+    if slow and min(slow) < READING_SLOW:
+        return (
+            f"قراءة الصور بطيئة: يكتب المحرك {min(slow):.1f} مقطع في الثانية، والحد الأدنى {READING_SLOW:.0f}. "
+            "قد تستغرق الصفحة الواحدة دقائق."
+        )
+    if any(len(s) < READINGS_FROM for s in measured.values()):
+        raise Unknown  # too few pages lately: neither slow nor well again
+    return None
+
+
 def late_jobs() -> str | None:
     late = [f"{QUEUES[q]} ({n} تنتظر، أقدمها منذ {_span(age)})" for q, (n, age) in queues().items() if age > LATE[q]]
     return f"مهام متأخرة: {'، '.join(late)}." if late else None
@@ -212,7 +251,8 @@ def _pulse(name: str) -> str | None:
         return f"{title}: " + (f"آخر مرة منذ {_span(age)}." if row.ok_at else "لم يحدث منذ تشغيل الخادم.")
 
 
-ALONE: dict[str, Callable] = {"database": database, "site": site, "queue": queue_server, "disk": disk, "errors": errors}
+ALONE: dict[str, Callable] = {"database": database, "site": site, "queue": queue_server, "disk": disk, "errors": errors,
+                          "slow_reading": slow_reading}  # fmt: skip
 NEED_DATABASE: dict[str, Callable] = {
     "late_jobs": late_jobs, "failed_jobs": failed_jobs, "invariants": invariants, "refused_changes": refused_changes,
 } | {name: (lambda name=name: _pulse(name)) for name in PULSES}  # fmt: skip
