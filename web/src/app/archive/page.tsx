@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { AddUnsorted } from "@/components/AddUnsorted";
 import { AppShell } from "@/components/AppShell";
@@ -25,11 +24,12 @@ function useArrival(reload: () => Promise<void>) {
   }, [arrived, reload]);
 }
 
+/** The field keeps its own text: in WebKit, a word put in just as the screen appeared was wiped by a redraw. */
 function Search({ label, onSearch, children }: { label: string; onSearch: (q: string) => void; children?: ReactNode }) {
-  const [typed, setTyped] = useState("");
   return (
-    <form className="flex flex-col gap-3 md:flex-row md:items-end" onSubmit={(e) => { e.preventDefault(); onSearch(typed.trim()); }}>
-      <Input label={label} type="search" value={typed} onChange={(e) => { setTyped(e.target.value); if (!e.target.value) onSearch(""); }} />
+    <form className="flex flex-col gap-3 md:flex-row md:items-end"
+      onSubmit={(e) => { e.preventDefault(); onSearch(String(new FormData(e.currentTarget).get("q")).trim()); }}>
+      <Input label={label} type="search" name="q" onChange={(e) => { if (!e.target.value) onSearch(""); }} />
       {children}
       <Button type="submit" kind="secondary">بحث</Button>
     </form>
@@ -113,7 +113,6 @@ const LISTS = ["files", "waiting", "records"] as const;
 
 function Archive() {
   const session = useSession();
-  const router = useRouter();
   const asked = useParam("list");
   const counts = useRemote<{ waiting: number; to_review: number }>(session?.tenant.kind === "organisation" ? "/subjects" : null);
   useArrival(counts.reload);
@@ -128,8 +127,9 @@ function Archive() {
       {Boolean(now?.to_review) && (
         <Banner action={<ButtonLink kind="secondary" href="/documents/">إلى المراجعة</ButtonLink>}>
           {countItems(now!.to_review)} بانتظار المراجعة. لا يدخل الأرشيف مستند قبل اعتماده.</Banner>)}
-      {files && (
-        <FilterChips label="عرض الأرشيف" value={list} onChange={(l) => router.replace(l === "files" ? "/archive/" : `/archive/?list=${l}`)}
+      {files && ( // not the router: it may fetch this same page again first, and on a weak network the button seems dead
+        <FilterChips label="عرض الأرشيف" value={list}
+          onChange={(l) => history.replaceState(null, "", l === "files" ? "/archive/" : `/archive/?list=${l}`)}
           options={[{ value: "files", label: "ملفات الأشخاص" }, { value: "waiting", label: "بلا ملف", count: now?.waiting },
                     { value: "records", label: "كل السجلات" }]} />)}
       {list === "files" ? <Files /> : list === "waiting"

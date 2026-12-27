@@ -216,3 +216,16 @@ test("مورّد مقترح من أعلى الفاتورة يُسأل عنه ق�
   await search("التوقيع");
   await expect(desk.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
 });
+
+test("قوائم الأرشيف تتبدل فوراً ولو لم تصل ملفات الصفحات بعد", async ({ browser }) => {
+  const [desk] = await open(browser, "layla", { ...desktop, serviceWorkers: "block" }, undefined, "/documents/");
+  await desk.route(/\.txt(\?|$)/, () => {}); // a weak network: these never come
+  await desk.goto("/archive/");
+  await desk.getByRole("button", { name: "كل السجلات" }).click();
+  await expect(desk.getByLabel(/^بحث بأي كلمة/)).toBeVisible();
+  await expect(desk).toHaveURL(/\/archive\/\?list=records$/);
+  await desk.reload(); // the address holds the list
+  await expect(desk.getByLabel(/^بحث بأي كلمة/)).toBeVisible();
+  await desk.getByRole("button", { name: "ملفات الأشخاص" }).click();
+  await expect(desk.getByLabel("بحث باسم صاحب الملف أو رقمه")).toBeVisible();
+});
