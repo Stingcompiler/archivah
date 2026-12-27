@@ -85,7 +85,7 @@ function WaitingList({ can_write, onDone }: { can_write: boolean; onDone: () => 
   );
 }
 
-/** Approved records, by any word in them. */
+/** Approved records, by any word in them, and letters by their whole text. */
 function Records() {
   const [q, setQ] = useState("");
   const [template, setTemplate] = useState("");
@@ -94,7 +94,7 @@ function Records() {
   useArrival(page.reload);
   return (
     <>
-      <Search label="بحث بأي كلمة أو رقم في السجل" onSearch={setQ}>
+      <Search label="بحث بأي كلمة أو رقم في السجل أو في نص الخطاب" onSearch={setQ}>
         {templates.length > 1 && (
           <Select label="النوع" value={template} onChange={(e) => setTemplate(e.target.value)}>
             <option value="">كل الأنواع</option>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}

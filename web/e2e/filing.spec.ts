@@ -169,4 +169,23 @@ test("خطاب رسمي يُعرف، والمقترح من ترويسته يُم
   await approve(phone); // a suggestion does not stop the approval, and a new person gets a file
   await phone.goto("/archive/");
   await expect(list(phone, "الملفات")).toContainText("نهى سالم التجاني");
+
+  // Found by words of its body that are in none of its four fields, spelled another way.
+  await phone.getByRole("button", { name: "كل السجلات" }).click();
+  const search = async (words: string) => {
+    await phone.getByLabel(/^بحث بأي كلمة/).fill(words);
+    await phone.getByRole("button", { name: "بحث" }).click();
+  };
+  await search("مقيده بالمعهد");
+  await expect(list(phone, "السجلات")).toContainText("من نص الخطاب كما قُرئ:");
+  await expect(list(phone, "السجلات").locator("b:visible")).toHaveText("مقيدة");
+  await look(phone, "archive-letter-text");
+  await phone.setViewportSize(desktop.viewport);
+  await expect(list(phone, "السجلات").locator("b:visible")).toHaveText("مقيدة");
+  await look(phone, "archive-letter-text-desktop");
+  await search("إفادة"); // it is in a field, so nothing more is said
+  await expect(list(phone, "السجلات")).toContainText("إفادة حضور");
+  await expect(phone.getByText("من نص الخطاب")).toHaveCount(0);
+  await search("المنطاد");
+  await expect(phone.getByText("لا سجل معتمد بهذا البحث.")).toBeVisible();
 });
